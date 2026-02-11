@@ -269,9 +269,12 @@
             scrollMax: 5.0,    // スクロール倍率の最大上限
 
             // 慣性スクロール (NEW)
-            inertiaFriction: 0.94, // 摩擦 (1.0で止まらない、0.9台が推奨)
-            inertiaThreshold: 0.5,  // この速度以下になったら停止
-            visualScrollScale: 1.0  // ストライプの動きの強さ (2.0だと大げさ、1.0で指と同期)
+            inertiaFriction: 0.94,   // 摩擦 (1.0で止まらない、0.9台が推奨)
+            inertiaThreshold: 0.5,   // この速度以下になったら停止
+            visualScrollScale: 1.0,  // ストライプの動きの強さ (2.0だと大げさ、1.0で指と同期)
+
+            // 右クリック判定
+            rightClickThreshold: 500 // 右クリックと判定する時間 (ms)
         };
         // ==========================================
 
@@ -398,7 +401,7 @@
                     isLongPress = true;
                     touchDot.style.background = 'rgba(255, 50, 50, 0.6)'; // 長押し確定で赤に
                     touchDot.style.boxShadow = '0 0 25px rgba(255, 50, 50, 0.8)'; // 影も赤く強調
-                }, 1000);
+                }, CONFIG.rightClickThreshold);
 
                 // スクロールゾーン判定 (右下1/3)
                 if (relX > rect.width - 70 && relY > rect.height * 0.66) {

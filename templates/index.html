@@ -294,30 +294,11 @@
                 maxFingers = 0;
             }
         });
-        // Tap handling for double clicks
-        let lastTapTime = 0;
-        let lastTapButton = null;
-        let tapTimeout = null;
+        // Tap handling - Send immediately for zero lag
         function handleTap(button) {
-            const now = Date.now();
-            const timeSinceLastTap = now - lastTapTime;
-            // Check if double click: short time AND same button
-            if (timeSinceLastTap < 350 && timeSinceLastTap > 0 && button === lastTapButton) {
-                // Double Click
-                clearTimeout(tapTimeout);
-                socket.emit('click', { button: button, double: true });
-                lastTapTime = 0;
-                lastTapButton = null;
-            } else {
-                // Single Click (Wait)
-                lastTapTime = now;
-                lastTapButton = button;
-                tapTimeout = setTimeout(() => {
-                    socket.emit('click', { button: button, double: false });
-                    lastTapTime = 0;
-                    lastTapButton = null;
-                }, 350); // Slightly longer wait for easier double tap
-            }
+            // Send click instantly. 
+            // OS will handle double-clicks if two are sent rapidly.
+            socket.emit('click', { button: button, double: false });
         }
         // --- Text Input Handling ---
         textInput.addEventListener('keydown', (e) => {

@@ -5,49 +5,37 @@ import ctypes
 import pyautogui
 import pyperclip
 
-# Flaskのログを抑制（うざったい接続ログを消す）
+# Flaskのログを抑制
 log = logging.getLogger('werkzeug')
 log.setLevel(logging.ERROR)
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'secret!'
-# Windowsで安定する threading モードに変更
 socketio = SocketIO(app, async_mode='threading', cors_allowed_origins='*')
 
-# --- Windows API (Fast Mouse Movement) ---
-# ctypes structures for mouse input
+# --- Windows API (Ultra Fast Mouse & Click) ---
 PUL = ctypes.POINTER(ctypes.c_ulong)
 class KEYBDINPUT(ctypes.Structure):
-    _fields_ = [("wVk", ctypes.c_ushort),
-                ("wScan", ctypes.c_ushort),
-                ("dwFlags", ctypes.c_ulong),
-                ("time", ctypes.c_ulong),
-                ("dwExtraInfo", PUL)]
+    _fields_ = [("wVk", ctypes.c_ushort), ("wScan", ctypes.c_ushort), ("dwFlags", ctypes.c_ulong), ("time", ctypes.c_ulong), ("dwExtraInfo", PUL)]
 class HARDWAREINPUT(ctypes.Structure):
-    _fields_ = [("uMsg", ctypes.c_ulong),
-                ("wParamL", ctypes.c_ushort),
-                ("wParamH", ctypes.c_ushort)]
+    _fields_ = [("uMsg", ctypes.c_ulong), ("wParamL", ctypes.c_ushort), ("wParamH", ctypes.c_ushort)]
 class MOUSEINPUT(ctypes.Structure):
-    _fields_ = [("dx", ctypes.c_long),
-                ("dy", ctypes.c_long),
-                ("mouseData", ctypes.c_ulong),
-                ("dwFlags", ctypes.c_ulong),
-                ("time", ctypes.c_ulong),
-                ("dwExtraInfo", PUL)]
+    _fields_ = [("dx", ctypes.c_long), ("dy", ctypes.c_long), ("mouseData", ctypes.c_ulong), ("dwFlags", ctypes.c_ulong), ("time", ctypes.c_ulong), ("dwExtraInfo", PUL)]
 class INPUT_I(ctypes.Union):
-    _fields_ = [("ki", KEYBDINPUT),
-                ("mi", MOUSEINPUT),
-                ("hi", HARDWAREINPUT)]
+    _fields_ = [("ki", KEYBDINPUT), ("mi", MOUSEINPUT), ("hi", HARDWAREINPUT)]
 class INPUT(ctypes.Structure):
-    _fields_ = [("type", ctypes.c_ulong),
-                ("ii", INPUT_I)]
+    _fields_ = [("type", ctypes.c_ulong), ("ii", INPUT_I)]
 
 # Constants
 INPUT_MOUSE = 0
 MOUSEEVENTF_MOVE = 0x0001
-# MOUSEEVENTF_ABSOLUTE = 0x8000 # Relative movement is default (0)
+MOUSEEVENTF_LEFTDOWN = 0x0002
+MOUSEEVENTF_LEFTUP = 0x0004
+MOUSEEVENTF_RIGHTDOWN = 0x0008
+MOUSEEVENTF_RIGHTUP = 0x0010
+MOUSEEVENTF_MIDDLEDOWN = 0x0020
+MOUSEEVENTF_MIDDLEUP = 0x0040
 
-# Function to send mouse move event directly via potential Windows API
 def fast_move_relative(dx, dy):
     extra = ctypes.c_ulong(0)
     ii_ = INPUT_I()
@@ -55,82 +43,81 @@ def fast_move_relative(dx, dy):
     x = INPUT(INPUT_MOUSE, ii_)
     ctypes.windll.user32.SendInput(1, ctypes.pointer(x), ctypes.sizeof(x))
 
-# --- Flask Routes ---
+def fast_click(button='left'):
+    down_flag = MOUSEEVENTF_LEFTDOWN
+    up_flag = MOUSEEVENTF_LEFTUP
+    if button == 'right':
+        down_flag = MOUSEEVENTF_RIGHTDOWN
+        up_flag = MOUSEEVENTF_RIGHTUP
+    elif button == 'middle':
+        down_flag = MOUSEEVENTF_MIDDLEDOWN
+        up_flag = MOUSEEVENTF_MIDDLEUP
+    
+    extra = ctypes.c_ulong(0)
+    # Down
+    ii_down = INPUT_I()
+    ii_down.mi = MOUSEINPUT(0, 0, 0, down_flag, 0, ctypes.pointer(extra))
+    # Up
+    ii_up = INPUT_I()
+    ii_up.mi = MOUSEINPUT(0, 0, 0, up_flag, 0, ctypes.pointer(extra))
+    
+    x_down = INPUT(INPUT_MOUSE, ii_down)
+    x_up = INPUT(INPUT_MOUSE, ii_up)
+    
+    ctypes.windll.user32.SendInput(1, ctypes.pointer(x_down), ctypes.sizeof(x_down))
+    ctypes.windll.user32.SendInput(1, ctypes.pointer(x_up), ctypes.sizeof(x_up))
+
 @app.route('/')
 def index():
     return render_template('index.html')
 
-# --- SocketIO Events ---
-@socketio.on('connect')
-def test_connect():
-    print('Client connected:', request.remote_addr)
-
 @socketio.on('move')
 def handle_move(data):
     try:
-        dx = int(data.get('dx', 0))
-        dy = int(data.get('dy', 0))
+        dx, dy = int(data.get('dx', 0)), int(data.get('dy', 0))
         if dx != 0 or dy != 0:
-            # Use ctypes for ultra-fast relative movement
             fast_move_relative(dx, dy)
-    except Exception as e:
-        print(f"Move error: {e}")
+    except: pass
 
 @socketio.on('click')
 def handle_click(data):
     try:
         button = data.get('button', 'left')
         double = data.get('double', False)
-        
-        # Using pyautogui for clicks as they are less latency-critical than movement
-        clicks = 2 if double else 1
-        pyautogui.click(button=button, clicks=clicks)
-        print(f"Click: {button} {'double' if double else 'single'}")
-    except Exception as e:
-        print(f"Click error: {e}")
+        fast_click(button)
+        if double:
+            fast_click(button)
+        print(f"FastClick: {button} {'double' if double else 'single'}")
+    except: pass
 
 @socketio.on('scroll')
 def handle_scroll(data):
     try:
         dy = int(data.get('dy', 0))
-        if dy != 0:
-            pyautogui.scroll(dy * 2) # Adjust scroll speed multiplier as needed
-    except Exception as e:
-        print(f"Scroll error: {e}")
+        if dy != 0: pyautogui.scroll(dy * 2)
+    except: pass
 
 @socketio.on('text')
 def handle_text(data):
     try:
         text = data.get('text', '')
         if text:
-            # Clipboard method for Japanese support
             pyperclip.copy(text)
-            # Short sleep might be needed? Usually not with direct key press
-            # Using hotkey is safer
             pyautogui.hotkey('ctrl', 'v')
             print(f"Pasted: {text}")
-    except Exception as e:
-        print(f"Text error: {e}")
+    except: pass
 
 @socketio.on('key')
 def handle_key(data):
     try:
         key = data.get('key', '')
-        if key:
-            pyautogui.press(key)
-            print(f"Pressed: {key}")
-    except Exception as e:
-        print(f"Key error: {e}")
+        if key: pyautogui.press(key)
+    except: pass
 
 if __name__ == '__main__':
-    # PyAutoGUI failsafe disable for headless operation if needed, but risky
-    # pyautogui.FAILSAFE = False 
-    pyautogui.PAUSE = 0 # Minimize pyautogui delay
-    
+    pyautogui.PAUSE = 0
     print("--------------------------------------------------")
-    print("Mouse Server Started!")
-    print(f"URL: http://pc-200405.local:5000")
+    print("Mouse Server Started (Ultra Low Latency Mode)")
+    print("URL: http://pc-200405.local:5000")
     print("--------------------------------------------------")
-    
-    # log_output=False でさらに内部ログを抑制
     socketio.run(app, host='0.0.0.0', port=5000, log_output=False)

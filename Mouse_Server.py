@@ -93,6 +93,31 @@ def handle_move(data):
             fast_move_relative(dx, dy)
     except: pass
 
+def fast_mouse_event(flag):
+    extra = ctypes.c_ulong(0)
+    ii_ = INPUT_I()
+    ii_.mi = MOUSEINPUT(0, 0, 0, flag, 0, ctypes.pointer(extra))
+    x = INPUT(INPUT_MOUSE, ii_)
+    ctypes.windll.user32.SendInput(1, ctypes.pointer(x), ctypes.sizeof(x))
+
+@socketio.on('mouse_down')
+def handle_mouse_down(data):
+    try:
+        button = data.get('button', 'left')
+        flag = MOUSEEVENTF_LEFTDOWN if button == 'left' else MOUSEEVENTF_RIGHTDOWN
+        fast_mouse_event(flag)
+        print(f"MouseDown: {button}")
+    except: pass
+
+@socketio.on('mouse_up')
+def handle_mouse_up(data):
+    try:
+        button = data.get('button', 'left')
+        flag = MOUSEEVENTF_LEFTUP if button == 'left' else MOUSEEVENTF_RIGHTUP
+        fast_mouse_event(flag)
+        print(f"MouseUp: {button}")
+    except: pass
+
 @socketio.on('click')
 def handle_click(data):
     try:

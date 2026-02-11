@@ -253,6 +253,22 @@
             transports: ['websocket']
         });
 
+        // ==========================================
+        // 【感度調整パラメータ】ここを書き換えて調整してください
+        // ==========================================
+        const CONFIG = {
+            // マウス移動
+            mouseBase: 1.0,    // 低速時の基本倍率
+            mouseAccel: 0.12,  // 加速の強さ (数値を上げると速く動かした時に飛躍する)
+            mouseMax: 3.5,     // 倍率の最大上限
+
+            // スクロール
+            scrollBase: 1.0,   // 基本スクロール倍率
+            scrollAccel: 0.08, // スクロール加速の強さ
+            scrollMax: 4.0     // スクロール倍率の最大上限
+        };
+        // ==========================================
+
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'hidden') {
                 socket.disconnect();
@@ -373,14 +389,13 @@
             if (isScrollMode) {
                 const absDy = Math.abs(dy);
                 if (absDy > 0.5) {
-                    // スクロール加速（指の速度に応じて2倍〜最大6倍）
-                    let multiplier = 2.0;
-                    if (absDy > 5) multiplier = 2.0 + (absDy * 0.2);
-                    if (multiplier > 6.0) multiplier = 6.0;
+                    // 加速計算: Base + (Speed * Accel)
+                    let multiplier = CONFIG.scrollBase + (absDy * CONFIG.scrollAccel);
+                    if (multiplier > CONFIG.scrollMax) multiplier = CONFIG.scrollMax;
 
                     socket.emit('scroll', { dy: dy * multiplier });
 
-                    // グラデーションの移動（方向と速度を同期）
+                    // グラデーションの移動
                     scrollOffset += dy * 2;
                     scrollZone.style.backgroundPosition = `0 ${scrollOffset}px`;
                 }
@@ -391,16 +406,17 @@
                 const dist = Math.sqrt(dx * dx + dy * dy);
 
                 if (currentFingers === 1) {
-                    let multiplier = 1.0;
-                    if (dist > 5) multiplier = 1.0 + (dist * 0.15);
-                    if (multiplier > 4.0) multiplier = 4.0;
+                    // 加速計算: Base + (Speed * Accel)
+                    let multiplier = CONFIG.mouseBase + (dist * CONFIG.mouseAccel);
+                    if (multiplier > CONFIG.mouseMax) multiplier = CONFIG.mouseMax;
+
                     pendingDx += dx * multiplier;
                     pendingDy += dy * multiplier;
                 } else if (currentFingers === 2) {
-                    // 2本指スクロールも加速を適用
-                    let scrollMultiplier = 2.0;
-                    if (Math.abs(dy) > 5) scrollMultiplier = 2.0 + (Math.abs(dy) * 0.2);
-                    socket.emit('scroll', { dy: dy * Math.min(scrollMultiplier, 5.0) });
+                    // 2本指スクロール
+                    let multiplier = CONFIG.scrollBase + (Math.abs(dy) * CONFIG.scrollAccel);
+                    if (multiplier > CONFIG.scrollMax) multiplier = CONFIG.scrollMax;
+                    socket.emit('scroll', { dy: dy * multiplier });
                 }
             }
             lastX = currX;

@@ -1,15 +1,18 @@
-import eventlet
-eventlet.monkey_patch()
-
+import logging
 from flask import Flask, render_template, request
 from flask_socketio import SocketIO, emit
 import ctypes
 import pyautogui
 import pyperclip
 
+# Flaskのログを抑制（うざったい接続ログを消す）
+log = logging.getLogger('werkzeug')
+log.setLevel(logging.ERROR)
+
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'secret!'
-socketio = SocketIO(app, async_mode='eventlet', cors_allowed_origins='*')
+# Windowsで安定する threading モードに変更
+socketio = SocketIO(app, async_mode='threading', cors_allowed_origins='*')
 
 # --- Windows API (Fast Mouse Movement) ---
 # ctypes structures for mouse input
@@ -124,6 +127,10 @@ if __name__ == '__main__':
     # pyautogui.FAILSAFE = False 
     pyautogui.PAUSE = 0 # Minimize pyautogui delay
     
-    print("Starting server on 0.0.0.0:5000")
-    print("Use http://<YOUR_PC_HOSTNAME>.local:5000 from your phone")
-    socketio.run(app, host='0.0.0.0', port=5000)
+    print("--------------------------------------------------")
+    print("Mouse Server Started!")
+    print(f"URL: http://pc-200405.local:5000")
+    print("--------------------------------------------------")
+    
+    # log_output=False でさらに内部ログを抑制
+    socketio.run(app, host='0.0.0.0', port=5000, log_output=False)

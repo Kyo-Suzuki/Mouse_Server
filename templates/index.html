@@ -55,6 +55,40 @@
             z-index: 10;
         }
 
+        /* 指に追随する丸 */
+        #touch-dot {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            background: rgba(255, 255, 255, 0.15);
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            border-radius: 50%;
+            pointer-events: none;
+            display: none;
+            transform: translate(-50%, -50%);
+            z-index: 1001;
+        }
+
+        /* 波紋エフェクト */
+        .ripple {
+            position: absolute;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            background: rgba(0, 122, 255, 0.8);
+            pointer-events: none;
+            transform: translate(-50%, -50%) scale(0);
+            animation: ripple-anim 0.4s ease-out;
+            z-index: 1000;
+        }
+
+        @keyframes ripple-anim {
+            to {
+                transform: translate(-50%, -50%) scale(4);
+                opacity: 0;
+            }
+        }
+
         /* Action Buttons Area */
         #action-area {
             display: flex;
@@ -144,32 +178,15 @@
             background-color: #0f0;
             box-shadow: 0 0 5px #0f0;
         }
-
-        /* Visual Feedback for touches */
-        .ripple {
-            position: absolute;
-            width: 30px;
-            height: 30px;
-            border-radius: 50%;
-            background: rgba(0, 122, 255, 0.8);
-            pointer-events: none;
-            transform: translate(-50%, -50%) scale(0);
-            animation: ripple-anim 0.4s ease-out;
-            z-index: 1000; /* Ensure it is on top */
-        }
-
-        @keyframes ripple-anim {
-            to {
-                transform: translate(-50%, -50%) scale(4);
-                opacity: 0;
-            }
-        }
     </style>
 </head>
 
 <body>
     <div id="status" class="status"></div>
-    <div id="trackpad">TRACKPAD</div>
+    <div id="trackpad">
+        TRACKPAD
+        <div id="touch-dot"></div>
+    </div>
 
     <div id="action-area">
         <div class="action-btn" id="btn-display-toggle">画面状態を確認中...</div>
@@ -198,6 +215,7 @@
         });
 
         const trackpad = document.getElementById('trackpad');
+        const touchDot = document.getElementById('touch-dot');
         const statusInd = document.getElementById('status');
         const textInput = document.getElementById('text-input');
         const toolbar = document.getElementById('toolbar');
@@ -257,25 +275,43 @@
             pendingDy = 0;
             const currentFingers = e.touches.length;
             maxFingers = Math.max(maxFingers, currentFingers);
+            
+            const t = e.touches[0];
+            const rect = trackpad.getBoundingClientRect();
+            const relX = t.clientX - rect.left;
+            const relY = t.clientY - rect.top;
+
             if (currentFingers === 1) {
-                const t = e.touches[0];
                 lastX = t.clientX;
                 lastY = t.clientY;
                 startX = t.clientX;
                 startY = t.clientY;
                 touchStartTime = Date.now();
                 isTouching = true;
+
+                // 追随ドットを表示
+                touchDot.style.display = 'block';
+                touchDot.style.left = relX + 'px';
+                touchDot.style.top = relY + 'px';
             }
-            const rect = trackpad.getBoundingClientRect();
-            createRipple(e.touches[0].clientX - rect.left, e.touches[0].clientY - rect.top);
+            
+            // 波紋を表示
+            createRipple(relX, relY);
         }, { passive: false });
 
         trackpad.addEventListener('touchmove', (e) => {
             if (e.cancelable) e.preventDefault();
             if (!isTouching) return;
+            
             const currentFingers = e.touches.length;
             maxFingers = Math.max(maxFingers, currentFingers);
             const t = e.touches[0];
+            
+            // 追随ドットの位置更新
+            const rect = trackpad.getBoundingClientRect();
+            touchDot.style.left = (t.clientX - rect.left) + 'px';
+            touchDot.style.top = (t.clientY - rect.top) + 'px';
+
             const currX = t.clientX;
             const currY = t.clientY;
             let dx = currX - lastX;
@@ -307,6 +343,9 @@
                 maxFingers = 0;
                 pendingDx = 0;
                 pendingDy = 0;
+                
+                // 追随ドットを非表示
+                touchDot.style.display = 'none';
             }
         });
 

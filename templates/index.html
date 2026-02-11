@@ -145,7 +145,7 @@
         .action-btn {
             flex: 1;
             height: 44px;
-            background-color: #333;
+            background-color: #2c3e50;
             border-radius: 8px;
             display: flex;
             align-items: center;
@@ -236,8 +236,8 @@
     </div>
 
     <div id="action-area">
-        <div class="action-btn" id="btn-pc-mode" style="background-color: #2c3e50;">💻 PCモード (拡張)</div>
-        <div class="action-btn" id="btn-tv-mode" style="background-color: #2c3e50;">📺 テレビモード (単独)</div>
+        <div class="action-btn" id="btn-pc-mode">💻 PCモード (拡張)</div>
+        <div class="action-btn" id="btn-tv-mode">📺 テレビモード (単独)</div>
     </div>
 
     <div id="toolbar"></div>
@@ -294,8 +294,22 @@
         const toolbar = document.getElementById('toolbar');
 
         // シンプルな2ボタン方式
-        document.getElementById('btn-pc-mode').onclick = () => socket.emit('display_switch', { mode: 'extend' });
-        document.getElementById('btn-tv-mode').onclick = () => socket.emit('display_switch', { mode: 'external' });
+        const btnPc = document.getElementById('btn-pc-mode');
+        const btnTv = document.getElementById('btn-tv-mode');
+
+        btnPc.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            socket.emit('display_switch', { mode: 'extend' });
+            btnPc.style.backgroundColor = '#007aff';
+            setTimeout(() => btnPc.style.backgroundColor = '', 100);
+        });
+
+        btnTv.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            socket.emit('display_switch', { mode: 'external' });
+            btnTv.style.backgroundColor = '#007aff';
+            setTimeout(() => btnTv.style.backgroundColor = '', 100);
+        });
 
         socket.on('connect', () => statusInd.classList.add('connected'));
         socket.on('disconnect', () => statusInd.classList.remove('connected'));
@@ -470,14 +484,19 @@
                 touchDot.style.top = relY + 'px';
 
                 const distFromStart = Math.sqrt(Math.pow(t.clientX - startX, 2) + Math.pow(t.clientY - startY, 2));
-                if (distFromStart > 15) {
-                    if (!isLongPress) {
-                        clearTimeout(longPressTimer); // まだ赤くなっていないなら通常移動として扱う
-                    } else if (!isDragging) {
-                        // 赤くなっている（長押し確定）状態で動き出したらドラッグ開始
-                        isDragging = true;
-                        socket.emit('mouse_down', { button: 'left' });
-                    }
+
+                if (!isLongPress && distFromStart > 15) {
+                    // まだ赤くなっていない時に15px動いたら、長押し（右クリック/ドラッグ）をキャンセルして通常移動へ
+                    clearTimeout(longPressTimer);
+                }
+
+                if (isLongPress && !isDragging && (dx !== 0 || dy !== 0)) {
+                    // 赤い状態（長押し確定）で少しでも動いたら、その場でドラッグ開始
+                    isDragging = true;
+                    socket.emit('mouse_down', { button: 'left' });
+                    // 起点がずれないよう、このフレームの移動量は「0」として捨て、押し下げ地点を固定する
+                    dx = 0;
+                    dy = 0;
                 }
 
                 if (currentFingers === 1) {

@@ -11,7 +11,12 @@ log.setLevel(logging.ERROR)
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'secret!'
-socketio = SocketIO(app, async_mode='threading', cors_allowed_origins='*')
+# WebSocket通信のみに固定し、パケット数制限によるエラーを回避
+socketio = SocketIO(app, 
+                    async_mode='threading', 
+                    cors_allowed_origins='*',
+                    transports=['websocket'],
+                    max_http_buffer_size=10000000)
 
 # --- Windows API (Ultra Fast Mouse & Click) ---
 PUL = ctypes.POINTER(ctypes.c_ulong)

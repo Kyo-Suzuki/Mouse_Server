@@ -173,7 +173,8 @@
         const socket = io({
             reconnection: true,
             reconnectionDelay: 500,
-            reconnectionAttempts: Infinity
+            reconnectionAttempts: Infinity,
+            transports: ['websocket']
         });
         const trackpad = document.getElementById('trackpad');
         const statusInd = document.getElementById('status');

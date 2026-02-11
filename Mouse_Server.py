@@ -5,9 +5,13 @@ import ctypes
 import pyautogui
 import pyperclip
 
-# Flaskのログを抑制
+# Flask/Werkzeugの内部エラーログを完全に黙らせる
+import werkzeug.serving
+def dummy_log_error(self, *args, **kwargs): pass
+werkzeug.serving.WSGIRequestHandler.log_error = dummy_log_error
+
 log = logging.getLogger('werkzeug')
-log.setLevel(logging.ERROR)
+log.setLevel(logging.CRITICAL)
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'secret!'
@@ -121,10 +125,13 @@ def handle_key(data):
         if key: pyautogui.press(key)
     except: pass
 
+@socketio.on('connect')
+def handle_connect():
+    print(f"Client connected: {request.remote_addr}")
+
 @socketio.on('disconnect')
 def handle_disconnect():
-    # iPhoneのタスクキル時などのエラーを抑制
-    pass
+    print("Client disconnected.")
 
 @socketio.on('display_switch')
 def handle_display_switch(data):

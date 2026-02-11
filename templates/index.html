@@ -101,8 +101,8 @@
         /* 指に追随する丸 */
         #touch-dot {
             position: absolute;
-            width: 60px;
-            height: 60px;
+            width: 100px;
+            height: 100px;
             background: rgba(255, 215, 0, 0.3);
             border-radius: 50%;
             pointer-events: none;
@@ -237,7 +237,7 @@
 
     <div id="action-area">
         <div class="action-btn" id="btn-pc-mode" style="background-color: #2c3e50;">💻 PCモード (拡張)</div>
-        <div class="action-btn" id="btn-tv-mode" style="background-color: #7f8c8d;">📺 テレビモード (単独)</div>
+        <div class="action-btn" id="btn-tv-mode" style="background-color: #2c3e50;">📺 テレビモード (単独)</div>
     </div>
 
     <div id="toolbar"></div>
@@ -264,9 +264,14 @@
             mouseMax: 3.5,     // 倍率の最大上限
 
             // スクロール
-            scrollBase: 1.0,   // 基本スクロール倍率
-            scrollAccel: 0.08, // スクロール加速の強さ
-            scrollMax: 4.0     // スクロール倍率の最大上限
+            scrollBase: 1.2,   // 基本スクロール倍率
+            scrollAccel: 0.1,  // スクロール加速の強さ
+            scrollMax: 5.0,    // スクロール倍率の最大上限
+
+            // 慣性スクロール (NEW)
+            inertiaFriction: 0.94, // 摩擦 (1.0で止まらない、0.9台が推奨)
+            inertiaThreshold: 0.5,  // この速度以下になったら停止
+            visualScrollScale: 1.0  // ストライプの動きの強さ (2.0だと大げさ、1.0で指と同期)
         };
         // ==========================================
 
@@ -319,6 +324,11 @@
         let pendingDy = 0;
         let scrollOffset = 0; // グラデーション移動用
 
+        // 慣性用
+        let velocityY = 0;
+        let lastMoveTime = 0;
+        let inertiaRaf = null;
+
         function sendMove() {
             if (!isScrollMode && (pendingDx !== 0 || pendingDy !== 0)) {
                 socket.emit('move', { dx: Math.round(pendingDx), dy: Math.round(pendingDy) });
@@ -329,8 +339,34 @@
         }
         requestAnimationFrame(sendMove);
 
+        // 慣性スクロールのループ
+        function applyInertia() {
+            if (Math.abs(velocityY) > CONFIG.inertiaThreshold) {
+                socket.emit('scroll', { dy: velocityY });
+
+                // グラデーションの移動
+                scrollOffset += velocityY * CONFIG.visualScrollScale;
+                scrollZone.style.backgroundPosition = `0 ${scrollOffset}px`;
+
+                velocityY *= CONFIG.inertiaFriction; // 減速
+                inertiaRaf = requestAnimationFrame(applyInertia);
+            } else {
+                velocityY = 0;
+                inertiaRaf = null;
+                scrollZone.classList.remove('scrolling');
+            }
+        }
+
         trackpad.addEventListener('touchstart', (e) => {
             if (e.cancelable) e.preventDefault();
+
+            // 慣性停止
+            if (inertiaRaf) {
+                cancelAnimationFrame(inertiaRaf);
+                inertiaRaf = null;
+            }
+            velocityY = 0;
+
             pendingDx = 0;
             pendingDy = 0;
             const currentFingers = e.touches.length;
@@ -347,6 +383,7 @@
                 startX = t.clientX;
                 startY = t.clientY;
                 touchStartTime = Date.now();
+                lastMoveTime = Date.now();
                 isTouching = true;
 
                 // スクロールゾーン判定 (右下1/3)
@@ -367,6 +404,10 @@
             if (e.cancelable) e.preventDefault();
             if (!isTouching) return;
 
+            const now = Date.now();
+            const dt = now - lastMoveTime;
+            lastMoveTime = now;
+
             const currentFingers = e.touches.length;
             maxFingers = Math.max(maxFingers, currentFingers);
             const t = e.touches[0];
@@ -382,15 +423,21 @@
 
             if (isScrollMode) {
                 const absDy = Math.abs(dy);
-                if (absDy > 0.5) {
+                if (absDy > 0.1) {
                     // 加速計算: Base + (Speed * Accel)
                     let multiplier = CONFIG.scrollBase + (absDy * CONFIG.scrollAccel);
                     if (multiplier > CONFIG.scrollMax) multiplier = CONFIG.scrollMax;
 
-                    socket.emit('scroll', { dy: dy * multiplier });
+                    const finalDy = dy * multiplier;
+                    socket.emit('scroll', { dy: finalDy });
+
+                    // 速度計算 (慣性用)
+                    if (dt > 0) {
+                        velocityY = finalDy; // 最後のフレームの移動量をそのまま初速に
+                    }
 
                     // グラデーションの移動
-                    scrollOffset += dy * 2;
+                    scrollOffset += dy * CONFIG.visualScrollScale;
                     scrollZone.style.backgroundPosition = `0 ${scrollOffset}px`;
                 }
             } else {
@@ -400,17 +447,11 @@
                 const dist = Math.sqrt(dx * dx + dy * dy);
 
                 if (currentFingers === 1) {
-                    // 加速計算: Base + (Speed * Accel)
                     let multiplier = CONFIG.mouseBase + (dist * CONFIG.mouseAccel);
                     if (multiplier > CONFIG.mouseMax) multiplier = CONFIG.mouseMax;
 
                     pendingDx += dx * multiplier;
                     pendingDy += dy * multiplier;
-                } else if (currentFingers === 2) {
-                    // 2本指スクロール
-                    let multiplier = CONFIG.scrollBase + (Math.abs(dy) * CONFIG.scrollAccel);
-                    if (multiplier > CONFIG.scrollMax) multiplier = CONFIG.scrollMax;
-                    socket.emit('scroll', { dy: dy * multiplier });
                 }
             }
             lastX = currX;
@@ -427,10 +468,20 @@
                 const currentRelY = t.clientY - rect.top;
                 const dist = Math.sqrt(Math.pow(t.clientX - startX, 2) + Math.pow(t.clientY - startY, 2));
 
-                // クリック判定（スクロールゾーンも統合）
+                // 慣性開始判定
+                // 指が止まってから離した場合は慣性を発生させない (80ms以上の静止でリセット)
+                const timeSinceLastMove = Date.now() - lastMoveTime;
+                if (isScrollMode && timeSinceLastMove < 80 && Math.abs(velocityY) > CONFIG.inertiaThreshold) {
+                    // 慣性ループ開始
+                    inertiaRaf = requestAnimationFrame(applyInertia);
+                } else {
+                    velocityY = 0;
+                    scrollZone.classList.remove('scrolling');
+                }
+
+                // クリック判定
                 if (touchDuration < 250 && dist < 12) {
                     socket.emit('click', { button: (maxFingers === 2 ? 'right' : 'left'), double: false });
-                    // クリック確定時のみ波紋を表示
                     createRipple(currentRelX, currentRelY);
                 }
 
@@ -440,7 +491,6 @@
                 pendingDx = 0;
                 pendingDy = 0;
                 touchDot.style.display = 'none';
-                scrollZone.classList.remove('scrolling');
             }
         });
 

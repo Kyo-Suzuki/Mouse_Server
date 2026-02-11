@@ -200,8 +200,9 @@
         const toolbar = document.getElementById('toolbar');
 
         // --- Display Switch ---
-        document.getElementById('btn-external').onclick = () => socket.emit('display_switch', { mode: 'external' });
-        document.getElementById('btn-internal').onclick = () => socket.emit('display_switch', { mode: 'internal' });
+        // ラベルに合わせてモードを修正 (internal=PC, external=TV)
+        document.getElementById('btn-external').onclick = () => socket.emit('display_switch', { mode: 'internal' });
+        document.getElementById('btn-internal').onclick = () => socket.emit('display_switch', { mode: 'external' });
 
         // Status Indication
         socket.on('connect', () => {

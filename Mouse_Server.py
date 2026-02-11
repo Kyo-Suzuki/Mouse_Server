@@ -121,17 +121,21 @@ def handle_key(data):
         if key: pyautogui.press(key)
     except: pass
 
+@socketio.on('disconnect')
+def handle_disconnect():
+    # iPhoneのタスクキル時などのエラーを抑制
+    pass
+
 @socketio.on('display_switch')
 def handle_display_switch(data):
     try:
         import subprocess
-        mode = data.get('mode', 'external')
-        # /external または /internal を実行
+        # ユーザーのラベルに合わせて内部コマンドを調整
+        mode = data.get('mode', 'internal')
         cmd = f"C:\\Windows\\System32\\DisplaySwitch.exe /{mode}"
         subprocess.Popen(cmd, shell=True)
         print(f"DisplaySwitch: {mode}")
-    except Exception as e:
-        print(f"DisplaySwitch error: {e}")
+    except: pass
 
 if __name__ == '__main__':
     pyautogui.PAUSE = 0
@@ -144,7 +148,8 @@ if __name__ == '__main__':
         local_ip = "127.0.0.1"
 
     print("\033[96m" + "="*70)
-    print("""\033[94m
+    # Raw string (r"") を使用してエスケープ警告を回避
+    print(r"""\033[94m
  ███╗   ███╗ ██████╗ ██╗   ██╗███████╗███████╗    ███████╗███████╗██████╗ ██╗   ██╗███████╗██████╗ 
  ████╗ ████║██╔═══██╗██║   ██║██╔════╝██╔════╝    ██╔════╝██╔════╝██╔══██╗██║   ██║██╔════╝██╔══██╗
  ██╔████╔██║██║   ██║██║   ██║███████╗█████╗      ███████╗█████╗  ██████╔╝██║   ██║█████╗  ██████╔╝

@@ -11,12 +11,14 @@ log.setLevel(logging.ERROR)
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'secret!'
-# WebSocket通信のみに固定し、パケット数制限によるエラーを回避
+# 徹底的にログを抑え、WebSocketに絞る
 socketio = SocketIO(app, 
                     async_mode='threading', 
                     cors_allowed_origins='*',
                     transports=['websocket'],
-                    max_http_buffer_size=10000000)
+                    logger=False,
+                    engineio_logger=False,
+                    max_http_buffer_size=100000000)
 
 # --- Windows API (Ultra Fast Mouse & Click) ---
 PUL = ctypes.POINTER(ctypes.c_ulong)
@@ -124,5 +126,8 @@ if __name__ == '__main__':
     print("--------------------------------------------------")
     print("Mouse Server Started (Ultra Low Latency Mode)")
     print("URL: http://pc-200405.local:5000")
+    print("--------------------------------------------------")
+    print("[TIP] システム画面やインストーラーを操作するには、")
+    print("      VSCodeやターミナルを『管理者として実行』してください。")
     print("--------------------------------------------------")
     socketio.run(app, host='0.0.0.0', port=5000, log_output=False)

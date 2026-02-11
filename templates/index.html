@@ -458,10 +458,14 @@
             lastY = currY;
         }, { passive: false });
 
+        let lastTapTime = 0;
+        let lastTapX = 0, lastTapY = 0;
+
         trackpad.addEventListener('touchend', (e) => {
             if (e.cancelable) e.preventDefault();
             if (e.touches.length === 0) {
-                const touchDuration = Date.now() - touchStartTime;
+                const now = Date.now();
+                const touchDuration = now - touchStartTime;
                 const t = e.changedTouches[0];
                 const rect = trackpad.getBoundingClientRect();
                 const currentRelX = t.clientX - rect.left;
@@ -469,20 +473,37 @@
                 const dist = Math.sqrt(Math.pow(t.clientX - startX, 2) + Math.pow(t.clientY - startY, 2));
 
                 // 慣性開始判定
-                // 指が止まってから離した場合は慣性を発生させない (80ms以上の静止でリセット)
-                const timeSinceLastMove = Date.now() - lastMoveTime;
+                const timeSinceLastMove = now - lastMoveTime;
                 if (isScrollMode && timeSinceLastMove < 80 && Math.abs(velocityY) > CONFIG.inertiaThreshold) {
-                    // 慣性ループ開始
                     inertiaRaf = requestAnimationFrame(applyInertia);
                 } else {
                     velocityY = 0;
                     scrollZone.classList.remove('scrolling');
                 }
 
-                // クリック判定
-                if (touchDuration < 250 && dist < 12) {
-                    socket.emit('click', { button: (maxFingers === 2 ? 'right' : 'left'), double: false });
-                    createRipple(currentRelX, currentRelY);
+                // クリック判定 (300ms以内、20px移動以内をタップとみなす)
+                if (touchDuration < 300 && dist < 20) {
+                    const tapDist = Math.sqrt(Math.pow(currentRelX - lastTapX, 2) + Math.pow(currentRelY - lastTapY, 2));
+                    const tapInterval = now - lastTapTime;
+
+                    if (maxFingers === 2) {
+                        // 2本指タップ -> 右クリック
+                        socket.emit('click', { button: 'right', double: false });
+                        createRipple(currentRelX, currentRelY, 'rgba(255, 50, 50, 0.8)'); // 右クリックは赤波紋
+                        lastTapTime = 0;
+                    } else if (tapInterval < 300 && tapDist < 35) {
+                        // ダブルタップ -> ダブルクリック
+                        socket.emit('click', { button: 'left', double: true });
+                        createRipple(currentRelX, currentRelY, 'rgba(255, 255, 255, 0.9)');
+                        lastTapTime = 0;
+                    } else {
+                        // シングルタップ -> シングルクリック
+                        socket.emit('click', { button: 'left', double: false });
+                        createRipple(currentRelX, currentRelY);
+                        lastTapTime = now;
+                        lastTapX = currentRelX;
+                        lastTapY = currentRelY;
+                    }
                 }
 
                 isTouching = false;
@@ -501,11 +522,12 @@
             }
         });
 
-        function createRipple(x, y) {
+        function createRipple(x, y, color = 'rgba(255, 255, 255, 0.8)') {
             const ripple = document.createElement('div');
             ripple.className = 'ripple';
             ripple.style.left = x + 'px';
             ripple.style.top = y + 'px';
+            ripple.style.backgroundColor = color;
             trackpad.appendChild(ripple);
             setTimeout(() => ripple.remove(), 400);
         }

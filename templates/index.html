@@ -194,6 +194,16 @@
             reconnectionAttempts: Infinity,
             transports: ['websocket']
         });
+
+        // Handle background/foreground for iOS PWA
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') {
+                socket.disconnect();
+            } else {
+                socket.connect();
+            }
+        });
+
         const trackpad = document.getElementById('trackpad');
         const statusInd = document.getElementById('status');
         const textInput = document.getElementById('text-input');

@@ -22,6 +22,8 @@ socketio = SocketIO(app,
                     transports=['websocket'],
                     logger=False,
                     engineio_logger=False,
+                    ping_timeout=5,
+                    ping_interval=5,
                     max_http_buffer_size=100000000)
 
 # --- Windows API (Ultra Fast Mouse & Click) ---

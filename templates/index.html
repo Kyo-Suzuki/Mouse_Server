@@ -332,9 +332,10 @@
         let lastMoveTime = 0;
         let inertiaRaf = null;
 
-        // 長押し（右クリック）用
+        // 長押し（右クリック／ドラッグ）用
         let longPressTimer = null;
         let isLongPress = false;
+        let isDragging = false;
 
         function sendMove() {
             if (!isScrollMode && (pendingDx !== 0 || pendingDy !== 0)) {
@@ -464,7 +465,13 @@
 
                 const distFromStart = Math.sqrt(Math.pow(t.clientX - startX, 2) + Math.pow(t.clientY - startY, 2));
                 if (distFromStart > 15) {
-                    clearTimeout(longPressTimer); // 15px以上動いたら長押し解除
+                    if (!isLongPress) {
+                        clearTimeout(longPressTimer); // まだ赤くなっていないなら通常移動として扱う
+                    } else if (!isDragging) {
+                        // 赤くなっている（長押し確定）状態で動き出したらドラッグ開始
+                        isDragging = true;
+                        socket.emit('mouse_down', { button: 'left' });
+                    }
                 }
 
                 if (currentFingers === 1) {
@@ -504,7 +511,11 @@
                 }
 
                 // クリック判定 (300ms以内、20px移動以内をタップとみなす)
-                if (touchDuration < 300 && dist < 20) {
+                if (isDragging) {
+                    // ドラッグ中ならドラッグ終了
+                    socket.emit('mouse_up', { button: 'left' });
+                    isDragging = false;
+                } else if (touchDuration < 300 && dist < 20) {
                     const tapDist = Math.sqrt(Math.pow(currentRelX - lastTapX, 2) + Math.pow(currentRelY - lastTapY, 2));
                     const tapInterval = now - lastTapTime;
 
@@ -522,7 +533,7 @@
                         lastTapY = currentRelY;
                     }
                 } else if (isLongPress && dist < 25) {
-                    // 長押し（1秒） -> 右クリック
+                    // 長押し（赤色）のまま動かさず離した -> 右クリック
                     socket.emit('click', { button: 'right', double: false });
                     createRipple(currentRelX, currentRelY, 'rgba(255, 50, 50, 0.8)'); // 右クリックは赤波紋
                 }

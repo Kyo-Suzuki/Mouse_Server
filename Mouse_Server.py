@@ -4,6 +4,7 @@ from flask_socketio import SocketIO, emit
 import ctypes
 import pyautogui
 import pyperclip
+from ctypes import wintypes
 
 # Flask/Werkzeugの内部エラーログを完全に黙らせる
 import werkzeug.serving
@@ -80,12 +81,6 @@ def fast_click(button='left'):
     ctypes.windll.user32.SendInput(1, ctypes.pointer(x_down), ctypes.sizeof(x_down))
     ctypes.windll.user32.SendInput(1, ctypes.pointer(x_up), ctypes.sizeof(x_up))
 
-def get_monitor_count():
-    try:
-        return ctypes.windll.user32.GetSystemMetrics(80) # SM_CMONITORS
-    except:
-        return 1
-
 @app.route('/')
 def index():
     return render_template('index.html')
@@ -136,9 +131,6 @@ def handle_key(data):
 @socketio.on('connect')
 def handle_connect():
     print(f"Client connected: {request.remote_addr}")
-    # 現在の状態を通知 (1ならPCのみ、2以上ならテレビ/外部接続中とみなす)
-    mode = 'internal' if get_monitor_count() > 1 else 'external'
-    emit('display_status', {'current': mode})
 
 @socketio.on('disconnect')
 def handle_disconnect():
@@ -146,19 +138,16 @@ def handle_disconnect():
 
 @socketio.on('display_switch')
 def handle_display_switch(data):
+    # 【究極のシンプル化】
+    # クライアントから送られたモードをそのまま実行するだけ
     try:
         import subprocess
-        # 現在1画面なら外部(external)へ、多画面なら内部(internal)へ
-        current_count = get_monitor_count()
-        target = "external" if current_count == 1 else "internal"
-        
+        target = data.get('mode', 'extend') # 'extend' または 'external'
         cmd = f"C:\\Windows\\System32\\DisplaySwitch.exe /{target}"
         subprocess.Popen(cmd, shell=True)
-        
-        # 切り替え後の状態を予測して通知（反映までラグがあるため）
-        new_mode = "internal" if target == "external" else "external"
-        emit('display_status', {'current': target}, broadcast=True)
-        print(f"DisplaySwitch: {target} (Monitors: {current_count})")
+        print(f"DisplaySwitch Executed: {target}")
+    except Exception as e:
+        print(f"DisplaySwitch Error: {e}")
     except Exception as e:
         print(f"DisplaySwitch Error: {e}")
 

@@ -236,7 +236,8 @@
     </div>
 
     <div id="action-area">
-        <div class="action-btn" id="btn-display-toggle">画面状態を確認中...</div>
+        <div class="action-btn" id="btn-pc-mode" style="background-color: #2c3e50;">💻 PCモード (拡張)</div>
+        <div class="action-btn" id="btn-tv-mode" style="background-color: #7f8c8d;">📺 テレビモード (単独)</div>
     </div>
 
     <div id="toolbar"></div>
@@ -283,17 +284,10 @@
         const statusInd = document.getElementById('status');
         const textInput = document.getElementById('text-input');
         const toolbar = document.getElementById('toolbar');
-        const displayBtn = document.getElementById('btn-display-toggle');
 
-        displayBtn.onclick = () => socket.emit('display_switch');
-
-        socket.on('display_status', (data) => {
-            if (data.current === 'external') {
-                displayBtn.innerText = '📺 テレビへ切り替え';
-            } else {
-                displayBtn.innerText = '💻 PCモニターへ切り替え';
-            }
-        });
+        // シンプルな2ボタン方式
+        document.getElementById('btn-pc-mode').onclick = () => socket.emit('display_switch', { mode: 'extend' });
+        document.getElementById('btn-tv-mode').onclick = () => socket.emit('display_switch', { mode: 'external' });
 
         socket.on('connect', () => statusInd.classList.add('connected'));
         socket.on('disconnect', () => statusInd.classList.remove('connected'));

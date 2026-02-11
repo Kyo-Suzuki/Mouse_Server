@@ -1,0 +1,14 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Python: Mouse Server",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/Mouse_Server.py",
+            "console": "integratedTerminal",
+            "justMyCode": true,
+            "cwd": "${workspaceFolder}"
+        }
+    ]
+}

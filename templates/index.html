@@ -55,7 +55,7 @@
             z-index: 10;
         }
 
-        /* スクロールゾーン（右下1/3に限定） */
+        /* スクロールゾーン（右下1/3） */
         #scroll-zone {
             position: absolute;
             right: 0;
@@ -63,30 +63,39 @@
             width: 70px;
             height: 33.3%;
             background: rgba(255, 215, 0, 0.05);
+            /* 静止時はうっすら見える程度 */
+            background-image: repeating-linear-gradient(to bottom,
+                    transparent,
+                    rgba(255, 215, 0, 0.1) 40%,
+                    rgba(255, 215, 0, 0.3) 50%,
+                    rgba(255, 215, 0, 0.1) 60%,
+                    transparent 100%);
+            background-size: 100% 200px;
+            /* グラデーションの間隔 */
+            background-position: 0 0;
             border-left: 1px solid rgba(255, 215, 0, 0.2);
             border-top: 1px solid rgba(255, 215, 0, 0.2);
             border-top-left-radius: 20px;
             display: flex;
-            flex-direction: column;
             align-items: center;
             justify-content: center;
             pointer-events: none;
             z-index: 11;
             overflow: hidden;
-        }
-
-        #scroll-spinner {
-            font-size: 24px;
-            color: rgba(255, 215, 0, 0.6);
-            transition: transform 0.1s linear;
-            display: block;
+            transition: background 0.2s;
         }
 
         #scroll-zone-label {
-            color: rgba(255, 215, 0, 0.4);
-            font-size: 10px;
+            color: rgba(255, 215, 0, 0.5);
+            font-size: 9px;
             font-weight: bold;
-            margin-top: 4px;
+            transform: rotate(-90deg);
+            pointer-events: none;
+        }
+
+        /* スクロール中のみゾーンを光らせる */
+        #scroll-zone.scrolling {
+            background-color: rgba(255, 215, 0, 0.15);
         }
 
         /* 指に追随する丸 */
@@ -222,8 +231,7 @@
         TRACKPAD
         <div id="touch-dot"></div>
         <div id="scroll-zone">
-            <div id="scroll-spinner">⚙️</div>
-            <div id="scroll-zone-label">SCROLL</div>
+            <div id="scroll-zone-label">SCROLL ZONE</div>
         </div>
     </div>
 
@@ -255,7 +263,7 @@
 
         const trackpad = document.getElementById('trackpad');
         const touchDot = document.getElementById('touch-dot');
-        const scrollSpinner = document.getElementById('scroll-spinner');
+        const scrollZone = document.getElementById('scroll-zone');
         const statusInd = document.getElementById('status');
         const textInput = document.getElementById('text-input');
         const toolbar = document.getElementById('toolbar');
@@ -299,7 +307,7 @@
         let maxFingers = 0;
         let pendingDx = 0;
         let pendingDy = 0;
-        let scrollRotation = 0;
+        let scrollOffset = 0; // グラデーション移動用
 
         function sendMove() {
             if (!isScrollMode && (pendingDx !== 0 || pendingDy !== 0)) {
@@ -334,7 +342,8 @@
                 // スクロールゾーン判定 (右下1/3)
                 if (relX > rect.width - 70 && relY > rect.height * 0.66) {
                     isScrollMode = true;
-                    touchDot.style.display = 'none'; // スクロール中は丸を出さない
+                    touchDot.style.display = 'none';
+                    scrollZone.classList.add('scrolling');
                 } else {
                     isScrollMode = false;
                     touchDot.style.display = 'block';
@@ -362,25 +371,36 @@
             let dy = currY - lastY;
 
             if (isScrollMode) {
-                if (Math.abs(dy) > 0.5) {
-                    socket.emit('scroll', { dy: dy * 1.5 });
-                    // 回転アニメーション
-                    scrollRotation += dy * 10;
-                    scrollSpinner.style.transform = `rotate(${scrollRotation}deg)`;
+                const absDy = Math.abs(dy);
+                if (absDy > 0.5) {
+                    // スクロール加速（指の速度に応じて2倍〜最大6倍）
+                    let multiplier = 2.0;
+                    if (absDy > 5) multiplier = 2.0 + (absDy * 0.2);
+                    if (multiplier > 6.0) multiplier = 6.0;
+
+                    socket.emit('scroll', { dy: dy * multiplier });
+
+                    // グラデーションの移動（方向と速度を同期）
+                    scrollOffset += dy * 2;
+                    scrollZone.style.backgroundPosition = `0 ${scrollOffset}px`;
                 }
             } else {
                 touchDot.style.left = relX + 'px';
                 touchDot.style.top = relY + 'px';
 
                 const dist = Math.sqrt(dx * dx + dy * dy);
-                let multiplier = 1.0;
-                if (dist > 5) multiplier = 1.0 + (dist * 0.15);
-                if (multiplier > 4.0) multiplier = 4.0;
+
                 if (currentFingers === 1) {
+                    let multiplier = 1.0;
+                    if (dist > 5) multiplier = 1.0 + (dist * 0.15);
+                    if (multiplier > 4.0) multiplier = 4.0;
                     pendingDx += dx * multiplier;
                     pendingDy += dy * multiplier;
                 } else if (currentFingers === 2) {
-                    socket.emit('scroll', { dy: dy });
+                    // 2本指スクロールも加速を適用
+                    let scrollMultiplier = 2.0;
+                    if (Math.abs(dy) > 5) scrollMultiplier = 2.0 + (Math.abs(dy) * 0.2);
+                    socket.emit('scroll', { dy: dy * Math.min(scrollMultiplier, 5.0) });
                 }
             }
             lastX = currX;
@@ -410,6 +430,7 @@
                 pendingDx = 0;
                 pendingDy = 0;
                 touchDot.style.display = 'none';
+                scrollZone.classList.remove('scrolling');
             }
         });
 

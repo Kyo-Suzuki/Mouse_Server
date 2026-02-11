@@ -121,6 +121,18 @@ def handle_key(data):
         if key: pyautogui.press(key)
     except: pass
 
+@socketio.on('display_switch')
+def handle_display_switch(data):
+    try:
+        import subprocess
+        mode = data.get('mode', 'external')
+        # /external または /internal を実行
+        cmd = f"C:\\Windows\\System32\\DisplaySwitch.exe /{mode}"
+        subprocess.Popen(cmd, shell=True)
+        print(f"DisplaySwitch: {mode}")
+    except Exception as e:
+        print(f"DisplaySwitch error: {e}")
+
 if __name__ == '__main__':
     pyautogui.PAUSE = 0
     # 豪華な起動画面

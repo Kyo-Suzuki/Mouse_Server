@@ -329,6 +329,10 @@
         let lastMoveTime = 0;
         let inertiaRaf = null;
 
+        // 長押し（右クリック）用
+        let longPressTimer = null;
+        let isLongPress = false;
+
         function sendMove() {
             if (!isScrollMode && (pendingDx !== 0 || pendingDy !== 0)) {
                 socket.emit('move', { dx: Math.round(pendingDx), dy: Math.round(pendingDy) });
@@ -386,11 +390,20 @@
                 lastMoveTime = Date.now();
                 isTouching = true;
 
+                // 長押し判定タイマー開始 (1秒)
+                isLongPress = false;
+                touchDot.style.background = 'rgba(255, 215, 0, 0.3)'; // 初期色
+                longPressTimer = setTimeout(() => {
+                    isLongPress = true;
+                    touchDot.style.background = 'rgba(255, 50, 50, 0.6)'; // 長押し確定で赤に
+                }, 1000);
+
                 // スクロールゾーン判定 (右下1/3)
                 if (relX > rect.width - 70 && relY > rect.height * 0.66) {
                     isScrollMode = true;
                     touchDot.style.display = 'none';
                     scrollZone.classList.add('scrolling');
+                    clearTimeout(longPressTimer); // スクロール時は長押し無効
                 } else {
                     isScrollMode = false;
                     touchDot.style.display = 'block';
@@ -444,7 +457,10 @@
                 touchDot.style.left = relX + 'px';
                 touchDot.style.top = relY + 'px';
 
-                const dist = Math.sqrt(dx * dx + dy * dy);
+                const distFromStart = Math.sqrt(Math.pow(t.clientX - startX, 2) + Math.pow(t.clientY - startY, 2));
+                if (distFromStart > 15) {
+                    clearTimeout(longPressTimer); // 15px以上動いたら長押し解除
+                }
 
                 if (currentFingers === 1) {
                     let multiplier = CONFIG.mouseBase + (dist * CONFIG.mouseAccel);
@@ -486,12 +502,7 @@
                     const tapDist = Math.sqrt(Math.pow(currentRelX - lastTapX, 2) + Math.pow(currentRelY - lastTapY, 2));
                     const tapInterval = now - lastTapTime;
 
-                    if (maxFingers === 2) {
-                        // 2本指タップ -> 右クリック
-                        socket.emit('click', { button: 'right', double: false });
-                        createRipple(currentRelX, currentRelY, 'rgba(255, 50, 50, 0.8)'); // 右クリックは赤波紋
-                        lastTapTime = 0;
-                    } else if (tapInterval < 300 && tapDist < 35) {
+                    if (tapInterval < 300 && tapDist < 35) {
                         // ダブルタップ -> ダブルクリック
                         socket.emit('click', { button: 'left', double: true });
                         createRipple(currentRelX, currentRelY, 'rgba(255, 255, 255, 0.9)');
@@ -504,7 +515,14 @@
                         lastTapX = currentRelX;
                         lastTapY = currentRelY;
                     }
+                } else if (isLongPress && dist < 25) {
+                    // 長押し（1秒） -> 右クリック
+                    socket.emit('click', { button: 'right', double: false });
+                    createRipple(currentRelX, currentRelY, 'rgba(255, 50, 50, 0.8)'); // 右クリックは赤波紋
                 }
+
+                clearTimeout(longPressTimer);
+                isLongPress = false;
 
                 isTouching = false;
                 isScrollMode = false;

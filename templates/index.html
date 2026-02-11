@@ -60,13 +60,13 @@
             position: absolute;
             width: 80px;
             height: 80px;
-            background: rgba(255, 215, 0, 0.6);
+            background: rgba(255, 215, 0, 0.3);
             border-radius: 50%;
             pointer-events: none;
             display: none;
             transform: translate(-50%, -50%);
             z-index: 1001;
-            box-shadow: 0 0 15px rgba(255, 215, 0, 0.8);
+            box-shadow: 0 0 10px rgba(255, 215, 0, 0.4);
         }
 
         /* 波紋エフェクト */
@@ -75,11 +75,12 @@
             width: 30px;
             height: 30px;
             border-radius: 50%;
-            background: rgba(0, 122, 255, 0.8);
+            background: rgba(255, 255, 0, 0.9);
             pointer-events: none;
             transform: translate(-50%, -50%) scale(0);
             animation: ripple-anim 0.4s ease-out;
             z-index: 1000;
+            box-shadow: 0 0 20px rgba(255, 255, 0, 0.8);
         }
 
         @keyframes ripple-anim {

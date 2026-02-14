@@ -353,55 +353,6 @@
         socket.on('disconnect', () => statusInd.classList.remove('connected'));
 
         // ==========================================
-        // 【ビデオ操作】JSによる直接操作ロジック
-        // ==========================================
-        socket.on('video_execute', (data) => {
-            // ページ内にある最初のビデオ要素を探す
-            // （Mouse ServerのHTML内にvideoを追加した場合や、Tampermonkey等で注入した場合に機能）
-            const video = document.querySelector('video');
-            if (!video) return;
-
-            switch (data.action) {
-                case 'play_pause':
-                    if (video.paused) video.play();
-                    else video.pause();
-                    break;
-                case 'seek_forward':
-                    video.currentTime += 10;
-                    break;
-                case 'seek_backward':
-                    video.currentTime -= 10;
-                    break;
-                case 'vol_up':
-                    video.volume = Math.min(1, video.volume + 0.1);
-                    break;
-                case 'vol_down':
-                    video.volume = Math.max(0, video.volume - 0.1);
-                    break;
-                case 'mute':
-                    video.muted = !video.muted;
-                    break;
-                case 'fullscreen':
-                    if (!document.fullscreenElement) {
-                        video.requestFullscreen().catch(err => {
-                            // ブラウザの制限でユーザー操作なしの全画面は失敗する場合がある
-                            console.log("Full Screen Failed", err);
-                        });
-                    } else {
-                        document.exitFullscreen();
-                    }
-                    break;
-                case 'close':
-                    // アプリケーションではなくビデオを停止・クリアする想定
-                    video.pause();
-                    video.src = "";
-                    video.load();
-                    break;
-            }
-            console.log("Video JS Action Executed:", data.action);
-        });
-
-        // ==========================================
         // モジュールシステム (Dynamic Loading)
         // ==========================================
         const viewport = document.getElementById('modules-viewport');
@@ -413,18 +364,14 @@
                 const files = await res.json();
 
                 if (files.length === 0) {
-                    // Fallback: Create default F-Key module if no external modules found
                     createDefaultModule();
                 } else {
-                    // Load each module script
-                    // Note: In a real "import", we'd need ES modules. 
-                    // Simple approach: append script tags that register themselves to a global registry.
                     window.MODULE_REGISTRY = []; // Global registry
 
                     const loadPromises = files.map(file => {
                         return new Promise((resolve, reject) => {
                             const script = document.createElement('script');
-                            script.src = `/static/modules/${file}`;
+                            script.src = `/static/modules/${file}?t=${Date.now()}`; // キャッシュ回避
                             script.onload = () => resolve();
                             script.onerror = () => reject();
                             document.body.appendChild(script);
@@ -439,6 +386,8 @@
                 createDefaultModule();
             }
         }
+
+        // ... createDefaultModule function inside renderModules context or move up ...
 
         function createDefaultModule() {
             // Default F-Keys (Internal Fallback)
@@ -465,6 +414,11 @@
             window.MODULE_REGISTRY.sort((a, b) => (a.order || 99) - (b.order || 99));
 
             window.MODULE_REGISTRY.forEach(mod => {
+                // 各モジュール独自の初期化処理（Socket受信など）があれば実行
+                if (typeof mod.init === 'function') {
+                    mod.init(socket);
+                }
+
                 const slide = document.createElement('div');
                 slide.className = 'module-slide';
                 // Apply optional custom grid/style from module

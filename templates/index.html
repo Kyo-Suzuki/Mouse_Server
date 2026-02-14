@@ -630,6 +630,8 @@
                     let multiplier = CONFIG.scrollBase + (absDy * CONFIG.scrollAccel);
                     if (multiplier > CONFIG.scrollMax) multiplier = CONFIG.scrollMax;
 
+                    const finalDy = dy * multiplier;
+
                     // 直接emitせず蓄積する
                     pendingScrollY += finalDy;
 
@@ -689,6 +691,8 @@
                         // 1本指時と完全に同じ加速ロジックを適用
                         let multiplier = CONFIG.scrollBase + (absDy2 * CONFIG.scrollAccel);
                         if (multiplier > CONFIG.scrollMax) multiplier = CONFIG.scrollMax;
+
+                        const finalDy2 = dy2 * multiplier;
 
                         // 直接emitせず蓄積する
                         pendingScrollY += finalDy2;

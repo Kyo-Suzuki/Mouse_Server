@@ -12,6 +12,8 @@ import time
 # 設定
 # ==========================================
 PORT = 5000  # ポート番号が衝突する場合はここを変更してください
+SCROLL_MULTIPLIER = 3  # スクロール係数 (大きいほど速い)
+SCROLL_CLAMP_MAX = 60  # 1回のスクロールの最大量 (安全装置)
 # ==========================================
 
 # Flask/Werkzeugの内部エラーログを抑制
@@ -136,8 +138,10 @@ def handle_scroll(data):
     try:
         dy = int(data.get('dy', 0))
         if dy != 0:
-            clamped = max(-30, min(30, dy))
-            amount = clamped * 3
+            # 最大速度のキャップ
+            limit = SCROLL_CLAMP_MAX
+            clamped = max(-limit, min(limit, dy))
+            amount = clamped * SCROLL_MULTIPLIER
             ctypes.windll.user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, amount, 0)
     except Exception as e:
         print(f"Scroll Error: {e}")

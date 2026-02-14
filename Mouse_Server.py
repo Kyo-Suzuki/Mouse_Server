@@ -1,18 +1,21 @@
 import logging
-from flask import Flask, render_template, request
+from flask import Flask, render_template, request, jsonify
 from flask_socketio import SocketIO, emit
 import ctypes
 import pyautogui
 import pyperclip
 from ctypes import wintypes
+import os
+import time
 
-# Flask/Werkzeugの内部エラーログを完全に黙らせる
-import werkzeug.serving
-def dummy_log_error(self, *args, **kwargs): pass
-werkzeug.serving.WSGIRequestHandler.log_error = dummy_log_error
+# ==========================================
+# 設定
+# ==========================================
+PORT = 5000  # ポート番号が衝突する場合はここを変更してください
+# ==========================================
 
-log = logging.getLogger('werkzeug')
-log.setLevel(logging.CRITICAL)
+# ログ出力レベルの設定（必要に応じて調整）
+logging.basicConfig(level=logging.INFO)
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'secret!'
@@ -20,11 +23,9 @@ app.config['SECRET_KEY'] = 'secret!'
 socketio = SocketIO(app, 
                     async_mode='threading', 
                     cors_allowed_origins='*',
-                    transports=['websocket'],
-                    logger=False,
-                    engineio_logger=False,
-                    ping_timeout=5,
-                    ping_interval=5,
+                    transports=['websocket', 'polling'], # WebSocket優先、ポーリングも許可
+                    ping_timeout=20, # 余裕を持たせる
+                    ping_interval=25,
                     max_http_buffer_size=100000000)
 
 # --- Windows API (Ultra Fast Mouse & Click) ---
@@ -49,6 +50,7 @@ MOUSEEVENTF_RIGHTDOWN = 0x0008
 MOUSEEVENTF_RIGHTUP = 0x0010
 MOUSEEVENTF_MIDDLEDOWN = 0x0020
 MOUSEEVENTF_MIDDLEUP = 0x0040
+MOUSEEVENTF_WHEEL = 0x0800
 
 def fast_move_relative(dx, dy):
     extra = ctypes.c_ulong(0)
@@ -57,29 +59,14 @@ def fast_move_relative(dx, dy):
     x = INPUT(INPUT_MOUSE, ii_)
     ctypes.windll.user32.SendInput(1, ctypes.pointer(x), ctypes.sizeof(x))
 
-def fast_click(button='left'):
-    down_flag = MOUSEEVENTF_LEFTDOWN
-    up_flag = MOUSEEVENTF_LEFTUP
-    if button == 'right':
-        down_flag = MOUSEEVENTF_RIGHTDOWN
-        up_flag = MOUSEEVENTF_RIGHTUP
-    elif button == 'middle':
-        down_flag = MOUSEEVENTF_MIDDLEDOWN
-        up_flag = MOUSEEVENTF_MIDDLEUP
-    
-    extra = ctypes.c_ulong(0)
-    # Down
-    ii_down = INPUT_I()
-    ii_down.mi = MOUSEINPUT(0, 0, 0, down_flag, 0, ctypes.pointer(extra))
-    # Up
-    ii_up = INPUT_I()
-    ii_up.mi = MOUSEINPUT(0, 0, 0, up_flag, 0, ctypes.pointer(extra))
-    
-    x_down = INPUT(INPUT_MOUSE, ii_down)
-    x_up = INPUT(INPUT_MOUSE, ii_up)
-    
-    ctypes.windll.user32.SendInput(1, ctypes.pointer(x_down), ctypes.sizeof(x_down))
-    ctypes.windll.user32.SendInput(1, ctypes.pointer(x_up), ctypes.sizeof(x_up))
+# モジュール一覧を返すAPI
+@app.route('/api/modules')
+def list_modules():
+    modules_dir = os.path.join(app.static_folder, 'modules')
+    if not os.path.exists(modules_dir):
+        return jsonify([])
+    files = [f for f in os.listdir(modules_dir) if f.endswith('.js')]
+    return jsonify(files)
 
 @app.route('/')
 def index():
@@ -91,67 +78,87 @@ def handle_move(data):
         dx, dy = int(data.get('dx', 0)), int(data.get('dy', 0))
         if dx != 0 or dy != 0:
             fast_move_relative(dx, dy)
-    except: pass
-
-def fast_mouse_event(flag):
-    extra = ctypes.c_ulong(0)
-    ii_ = INPUT_I()
-    ii_.mi = MOUSEINPUT(0, 0, 0, flag, 0, ctypes.pointer(extra))
-    x = INPUT(INPUT_MOUSE, ii_)
-    ctypes.windll.user32.SendInput(1, ctypes.pointer(x), ctypes.sizeof(x))
+    except Exception as e:
+        print(f"Move Error: {e}")
 
 @socketio.on('mouse_down')
 def handle_mouse_down(data):
     try:
         button = data.get('button', 'left')
         flag = MOUSEEVENTF_LEFTDOWN if button == 'left' else MOUSEEVENTF_RIGHTDOWN
-        fast_mouse_event(flag)
+        ctypes.windll.user32.mouse_event(flag, 0, 0, 0, 0)
         print(f"MouseDown: {button}")
-    except: pass
+    except Exception as e:
+        print(f"MouseDown Error: {e}")
 
 @socketio.on('mouse_up')
 def handle_mouse_up(data):
     try:
         button = data.get('button', 'left')
         flag = MOUSEEVENTF_LEFTUP if button == 'left' else MOUSEEVENTF_RIGHTUP
-        fast_mouse_event(flag)
+        ctypes.windll.user32.mouse_event(flag, 0, 0, 0, 0)
         print(f"MouseUp: {button}")
-    except: pass
+    except Exception as e:
+        print(f"MouseUp Error: {e}")
 
 @socketio.on('click')
 def handle_click(data):
     try:
         button = data.get('button', 'left')
         double = data.get('double', False)
-        fast_click(button)
+        
+        down_flag = MOUSEEVENTF_LEFTDOWN
+        up_flag = MOUSEEVENTF_LEFTUP
+        if button == 'right':
+            down_flag = MOUSEEVENTF_RIGHTDOWN
+            up_flag = MOUSEEVENTF_RIGHTUP
+        elif button == 'middle':
+            down_flag = MOUSEEVENTF_MIDDLEDOWN
+            up_flag = MOUSEEVENTF_MIDDLEUP
+        
+        ctypes.windll.user32.mouse_event(down_flag, 0, 0, 0, 0)
+        ctypes.windll.user32.mouse_event(up_flag, 0, 0, 0, 0)
         if double:
-            fast_click(button)
+            time.sleep(0.01) # 短い間隔
+            ctypes.windll.user32.mouse_event(down_flag, 0, 0, 0, 0)
+            ctypes.windll.user32.mouse_event(up_flag, 0, 0, 0, 0)
         print(f"FastClick: {button} {'double' if double else 'single'}")
-    except: pass
+    except Exception as e:
+        print(f"Click Error: {e}")
 
 @socketio.on('scroll')
 def handle_scroll(data):
     try:
         dy = int(data.get('dy', 0))
-        if dy != 0: pyautogui.scroll(dy * 2)
-    except: pass
+        if dy != 0:
+            # Windowsのスクロール方向は逆 (正で上、負で下)
+            # dyが大きいほど速く動かす
+            amount = -int(dy * 10)
+            ctypes.windll.user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, amount, 0)
+    except Exception as e:
+        print(f"Scroll Error: {e}")
 
 @socketio.on('text')
 def handle_text(data):
     try:
         text = data.get('text', '')
         if text:
-            pyperclip.copy(text)
-            pyautogui.hotkey('ctrl', 'v')
+            pyautogui.write(text)
             print(f"Pasted: {text}")
-    except: pass
+    except Exception as e:
+        print(f"Text Error: {e}")
 
 @socketio.on('key')
 def handle_key(data):
     try:
         key = data.get('key', '')
-        if key: pyautogui.press(key)
-    except: pass
+        if key:
+            if '+' in key:
+                pyautogui.hotkey(*key.split('+'))
+            else:
+                pyautogui.press(key)
+    except Exception as e:
+        print(f"Key Error: {e}")
 
 @socketio.on('connect')
 def handle_connect():
@@ -168,16 +175,29 @@ def handle_display_switch(data):
     try:
         import subprocess
         target = data.get('mode', 'extend') # 'extend' または 'external'
-        cmd = f"C:\\Windows\\System32\\DisplaySwitch.exe /{target}"
-        subprocess.Popen(cmd, shell=True)
+        
+        # DisplaySwitch.exe は引数に /extend, /clone, /internal, /external を取る
+        # subprocess.run を使用し、shell=False (デフォルト) で安全に実行
+        if target == 'extend':
+            subprocess.run(['DisplaySwitch.exe', '/extend'], check=True)
+        elif target == 'external':
+            subprocess.run(['DisplaySwitch.exe', '/external'], check=True)
+        elif target == 'clone':
+            subprocess.run(['DisplaySwitch.exe', '/clone'], check=True)
+        elif target == 'internal':
+            subprocess.run(['DisplaySwitch.exe', '/internal'], check=True)
+        else:
+            print(f"DisplaySwitch: Unknown mode '{target}'")
+
         print(f"DisplaySwitch Executed: {target}")
-    except Exception as e:
-        print(f"DisplaySwitch Error: {e}")
+    except FileNotFoundError:
+        print("DisplaySwitch.exe not found. This feature is only available on Windows.")
+    except subprocess.CalledProcessError as e:
+        print(f"DisplaySwitch Command Failed: {e}")
     except Exception as e:
         print(f"DisplaySwitch Error: {e}")
 
 if __name__ == '__main__':
-    pyautogui.PAUSE = 0
     # 豪華な起動画面
     import socket
     hostname = socket.gethostname()
@@ -201,12 +221,12 @@ if __name__ == '__main__':
     print(f"\033[93m  【サーバー状態】  \033[92mオンライン (超低遅延モード)")
     print(f"\033[93m  【PCホスト名】    \033[97m{hostname}.local")
     print(f"\033[93m  【ローカルIP】    \033[97m{local_ip}")
-    print(f"\033[93m  【ポート番号】    \033[97m5000")
+    print(f"\033[93m  【ポート番号】    \033[97m{PORT}")
     print("\033[96m" + "-"*70)
-    print(f"\033[95m  【接続用URL】     \033[94m\033[4mhttp://{hostname}.local:5000\033[0m")
+    print(f"\033[95m  【接続用URL】     \033[94m\033[4mhttp://{hostname}.local:{PORT}\033[0m")
     print("\033[96m" + "-"*70)
     print("\033[91m  【重要】 システム画面やインストーラーを操作するには、")
     print("         VSCodeやターミナルを「管理者として実行」してください。")
     print("\033[96m" + "="*70 + "\033[0m")
-    
-    socketio.run(app, host='0.0.0.0', port=5000, log_output=False)
+    # デバッグモードは無効（VSCodeなどのデバッガと競合するため）
+    socketio.run(app, host='0.0.0.0', port=PORT, log_output=False)

@@ -160,31 +160,67 @@
             background-color: var(--accent-color);
         }
 
-        /* Middle: F-Keys Toolbar */
-        #toolbar {
-            display: grid;
-            grid-template-columns: repeat(7, 1fr);
-            gap: 5px;
-            padding: 8px;
+        /* Center: Modules Viewport (Horizontal Snap) */
+        #modules-viewport {
+            display: flex;
+            overflow-x: auto;
+            scroll-snap-type: x mandatory;
+            scroll-behavior: smooth;
+            -webkit-overflow-scrolling: touch;
+            width: 100%;
             background-color: #222;
             border-bottom: 1px solid var(--border-color);
+            /* Height will be dynamic based on content */
+            transition: height 0.3s ease;
+            min-height: 60px;
+            /* Default minimum */
         }
 
-        .f-key {
-            height: 36px;
+        /* Hide scrollbar */
+        #modules-viewport::-webkit-scrollbar {
+            display: none;
+        }
+
+        .module-slide {
+            flex: 0 0 100%;
+            /* Occupy full width */
+            width: 100%;
+            scroll-snap-align: start;
+            padding: 8px;
+            box-sizing: border-box;
+            display: grid;
+            /* Default to grid, module can override */
+            gap: 5px;
+            justify-items: center;
+            align-items: center;
+        }
+
+        /* Module-specific button styles */
+        .module-btn {
             background-color: #333;
             border-radius: 4px;
             display: flex;
             align-items: center;
             justify-content: center;
             font-weight: bold;
-            font-size: 11px;
+            font-size: 13px;
             border: 1px solid #444;
+            color: #eee;
+            width: 100%;
+            height: 100%;
+            min-height: 40px;
+            /* Base touch target size */
+            user-select: none;
         }
 
-        .f-key:active {
+        .module-btn:active {
             background-color: var(--accent-color);
             color: white;
+        }
+
+        /* Default F-Key Grid Layout (Fallback if no JS) */
+        .grid-7-col {
+            grid-template-columns: repeat(7, 1fr);
         }
 
         /* Bottom Half: Input Area */
@@ -240,7 +276,9 @@
         <div class="action-btn" id="btn-tv-mode">📺 テレビモード (単独)</div>
     </div>
 
-    <div id="toolbar"></div>
+    <div id="modules-viewport">
+        <!-- Modules will be injected here via JS -->
+    </div>
 
     <div id="input-area">
         <input type="text" id="text-input" placeholder="Type here..." autocomplete="off">
@@ -249,9 +287,9 @@
     <script>
         const socket = io({
             reconnection: true,
-            reconnectionDelay: 500,
+            reconnectionDelay: 1000,
             reconnectionAttempts: Infinity,
-            transports: ['websocket']
+            transports: ['websocket', 'polling'] // ポーリングを許可
         });
 
         // ==========================================
@@ -291,7 +329,7 @@
         const scrollZone = document.getElementById('scroll-zone');
         const statusInd = document.getElementById('status');
         const textInput = document.getElementById('text-input');
-        const toolbar = document.getElementById('toolbar');
+        // toolbar変数はmodules-viewport統合により廃止
 
         // シンプルな2ボタン方式
         const btnPc = document.getElementById('btn-pc-mode');
@@ -314,22 +352,135 @@
         socket.on('connect', () => statusInd.classList.add('connected'));
         socket.on('disconnect', () => statusInd.classList.remove('connected'));
 
-        const keys = ['Esc', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', 'Del'];
-        keys.forEach(k => {
+        // ==========================================
+        // モジュールシステム (Dynamic Loading)
+        // ==========================================
+        const viewport = document.getElementById('modules-viewport');
+
+        // 1. Load Modules
+        async function loadModules() {
+            try {
+                const res = await fetch('/api/modules');
+                const files = await res.json();
+
+                if (files.length === 0) {
+                    // Fallback: Create default F-Key module if no external modules found
+                    createDefaultModule();
+                } else {
+                    // Load each module script
+                    // Note: In a real "import", we'd need ES modules. 
+                    // Simple approach: append script tags that register themselves to a global registry.
+                    window.MODULE_REGISTRY = []; // Global registry
+
+                    const loadPromises = files.map(file => {
+                        return new Promise((resolve, reject) => {
+                            const script = document.createElement('script');
+                            script.src = `/static/modules/${file}`;
+                            script.onload = () => resolve();
+                            script.onerror = () => reject();
+                            document.body.appendChild(script);
+                        });
+                    });
+
+                    await Promise.all(loadPromises);
+                    renderModules();
+                }
+            } catch (e) {
+                console.error('Failed to load modules:', e);
+                createDefaultModule();
+            }
+        }
+
+        function createDefaultModule() {
+            // Default F-Keys (Internal Fallback)
+            const slide = document.createElement('div');
+            slide.className = 'module-slide grid-7-col';
+            slide.style.gridTemplateRows = 'repeat(2, 1fr)'; // 2 rows
+
+            const keys = ['Esc', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', 'Del'];
+            keys.forEach(k => {
+                const btn = createButton(k, () => {
+                    let key = k.toLowerCase();
+                    if (k === 'Del') key = 'delete';
+                    if (k === 'Esc') key = 'escape';
+                    socket.emit('key', { key: key });
+                });
+                slide.appendChild(btn);
+            });
+            viewport.appendChild(slide);
+            adjustHeight(); // Initial adjust
+        }
+
+        function renderModules() {
+            // Sort modules by name or index if provided in registry
+            window.MODULE_REGISTRY.sort((a, b) => (a.order || 99) - (b.order || 99));
+
+            window.MODULE_REGISTRY.forEach(mod => {
+                const slide = document.createElement('div');
+                slide.className = 'module-slide';
+                // Apply optional custom grid/style from module
+                if (mod.style) Object.assign(slide.style, mod.style);
+                if (mod.classeName) slide.classList.add(mod.className);
+
+                // Render content
+                const content = mod.render(createButton); // Pass helper
+                if (Array.isArray(content)) {
+                    content.forEach(el => slide.appendChild(el));
+                } else {
+                    slide.appendChild(content);
+                }
+                viewport.appendChild(slide);
+            });
+            adjustHeight();
+        }
+
+        // Helper to create valid styled button
+        function createButton(label, onClick, style = {}) {
             const btn = document.createElement('div');
-            btn.className = 'f-key';
-            btn.innerText = k;
+            btn.className = 'module-btn';
+            btn.innerHTML = label; // Allow HTML like icons
+            if (style.color) btn.style.color = style.color;
+            if (style.bg) btn.style.backgroundColor = style.bg;
+            if (style.gridArea) btn.style.gridArea = style.gridArea; // For grid layouts
+
             btn.addEventListener('touchstart', (e) => {
                 e.preventDefault();
-                let keyToSend = k.toLowerCase();
-                if (k === 'Del') keyToSend = 'delete';
-                if (k === 'Esc') keyToSend = 'escape';
-                socket.emit('key', { key: keyToSend });
+                onClick();
+                // Feedback
+                const originalBg = btn.style.backgroundColor;
                 btn.style.backgroundColor = '#007aff';
-                setTimeout(() => btn.style.backgroundColor = '', 100);
+                setTimeout(() => btn.style.backgroundColor = originalBg, 100);
             });
-            toolbar.appendChild(btn);
+            return btn;
+        }
+
+        // 2. Dynamic Resizing Logic
+        function adjustHeight() {
+            // Determine active slide
+            const index = Math.round(viewport.scrollLeft / viewport.clientWidth);
+            const slides = viewport.getElementsByClassName('module-slide');
+            if (slides[index]) {
+                const height = slides[index].scrollHeight;
+                // Add some padding buffer if needed, but scrollHeight includes padding
+                viewport.style.height = `${height}px`;
+                // Trackpad is flex: 1, so it automatically fills remaining space
+            }
+        }
+
+        // Listen for scroll end to snap and resize
+        let isScrolling;
+        viewport.addEventListener('scroll', () => {
+            window.clearTimeout(isScrolling);
+            isScrolling = setTimeout(() => {
+                adjustHeight();
+            }, 66); // Run shortly after scroll stops
         });
+
+        // Also adjust on resize/orientation change
+        window.addEventListener('resize', adjustHeight);
+
+        // Start Loading
+        loadModules();
 
         let lastX = 0, lastY = 0;
         let isTouching = false;

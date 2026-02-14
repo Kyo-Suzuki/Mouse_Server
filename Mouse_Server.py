@@ -136,15 +136,8 @@ def handle_scroll(data):
     try:
         dy = int(data.get('dy', 0))
         if dy != 0:
-            # pyautogui.scroll()は内部で0.1秒のPAUSEが入るため、
-            # 秒60回の送信に対して処理が追いつかずキューが無限に溜まる。
-            # ctypes直接呼び出しなら処理時間ほぼゼロで安全。
-            #
-            # WHEEL_DELTA = 120 が1ノッチ（マウスホイール1クリック）
-            # クライアントのdyは加速込みで5～40程度。
-            # * 12 で1ノッチ=dy10相当、元のpyautogui.scroll(dy*2)と体感同等。
             clamped = max(-30, min(30, dy))
-            amount = clamped * 12
+            amount = clamped * 3
             ctypes.windll.user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, amount, 0)
     except Exception as e:
         print(f"Scroll Error: {e}")
@@ -188,6 +181,7 @@ def handle_disconnect():
 # ==========================================
 @socketio.on('relay')
 def handle_relay(data):
+    print(f"Relay: {data.get('type', 'unknown')} - {data.get('action', 'N/A')}")
     emit('relay', data, broadcast=True)
 
 @socketio.on('server_exec')

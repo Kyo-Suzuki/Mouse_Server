@@ -329,18 +329,61 @@
         const btnPc = document.getElementById('btn-pc-mode');
         const btnTv = document.getElementById('btn-tv-mode');
 
-        btnPc.addEventListener('touchstart', (e) => {
-            e.preventDefault();
+        // ボタンにtouchend式の操作を適用（スワイプキャンセル可能）
+        function setupActionButton(btn, action) {
+            let touchStarted = false;
+            let touchInside = false;
+
+            btn.addEventListener('touchstart', (e) => {
+                // e.preventDefault(); // スクロールを許可するため削除
+                touchStarted = true;
+                touchInside = true;
+                btn.style.backgroundColor = '#007aff';
+            });
+
+            btn.addEventListener('touchmove', (e) => {
+                if (!touchStarted) return;
+
+                const touch = e.touches[0];
+                const rect = btn.getBoundingClientRect();
+                const inside = (
+                    touch.clientX >= rect.left &&
+                    touch.clientX <= rect.right &&
+                    touch.clientY >= rect.top &&
+                    touch.clientY <= rect.bottom
+                );
+
+                if (inside !== touchInside) {
+                    touchInside = inside;
+                    btn.style.backgroundColor = inside ? '#007aff' : '';
+                }
+            });
+
+            btn.addEventListener('touchend', (e) => {
+                e.preventDefault();
+
+                if (touchStarted && touchInside) {
+                    action();  // ボタン内で離したら実行
+                }
+
+                touchStarted = false;
+                touchInside = false;
+                btn.style.backgroundColor = '';
+            });
+
+            btn.addEventListener('touchcancel', (e) => {
+                touchStarted = false;
+                touchInside = false;
+                btn.style.backgroundColor = '';
+            });
+        }
+
+        setupActionButton(btnPc, () => {
             socket.emit('server_exec', { action: 'display_switch', mode: 'extend' });
-            btnPc.style.backgroundColor = '#007aff';
-            setTimeout(() => btnPc.style.backgroundColor = '', 100);
         });
 
-        btnTv.addEventListener('touchstart', (e) => {
-            e.preventDefault();
+        setupActionButton(btnTv, () => {
             socket.emit('server_exec', { action: 'display_switch', mode: 'external' });
-            btnTv.style.backgroundColor = '#007aff';
-            setTimeout(() => btnTv.style.backgroundColor = '', 100);
         });
 
         socket.on('connect', () => statusInd.classList.add('connected'));
@@ -432,13 +475,58 @@
             if (style.bg) btn.style.backgroundColor = style.bg;
             if (style.gridArea) btn.style.gridArea = style.gridArea;
 
+            let touchStarted = false;
+            let touchInside = false;
+            const originalBg = style.bg || '';
+
             btn.addEventListener('touchstart', (e) => {
-                e.preventDefault();
-                onClick();
-                const originalBg = btn.style.backgroundColor;
-                btn.style.backgroundColor = '#007aff';
-                setTimeout(() => btn.style.backgroundColor = originalBg, 100);
+                // e.preventDefault(); // スクロールを許可するため削除
+                touchStarted = true;
+                touchInside = true;
+                btn.style.backgroundColor = '#007aff';  // 視覚的フィードバック
             });
+
+            btn.addEventListener('touchmove', (e) => {
+                if (!touchStarted) return;
+
+                // タッチ位置がボタンの範囲内かチェック
+                const touch = e.touches[0];
+                const rect = btn.getBoundingClientRect();
+                const inside = (
+                    touch.clientX >= rect.left &&
+                    touch.clientX <= rect.right &&
+                    touch.clientY >= rect.top &&
+                    touch.clientY <= rect.bottom
+                );
+
+                if (inside !== touchInside) {
+                    touchInside = inside;
+                    // ボタン外にスワイプしたら色を戻す（キャンセル可能）
+                    btn.style.backgroundColor = inside ? '#007aff' : originalBg;
+                }
+            });
+
+            btn.addEventListener('touchend', (e) => {
+                e.preventDefault();
+
+                if (touchStarted && touchInside) {
+                    // タッチ終了時にボタン内にいたら実行
+                    onClick();
+                }
+
+                // 状態リセット
+                touchStarted = false;
+                touchInside = false;
+                btn.style.backgroundColor = originalBg;
+            });
+
+            btn.addEventListener('touchcancel', (e) => {
+                // システムによるキャンセル時も状態をリセット
+                touchStarted = false;
+                touchInside = false;
+                btn.style.backgroundColor = originalBg;
+            });
+
             return btn;
         }
 

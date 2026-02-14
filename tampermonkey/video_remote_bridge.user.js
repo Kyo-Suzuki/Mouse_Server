@@ -20,6 +20,12 @@
     const MOUSE_SERVER_URL = 'http://YOUR-PC.local:5000';
     // ==========================================
 
+    // HTTPSページではMixed Contentブロックにより接続できない
+    if (location.protocol === 'https:') {
+        console.warn('[Mouse Server Bridge] HTTPSページのためスキップ（Mixed Contentブロック）');
+        return;
+    }
+
     // ページ内にvideoタグが存在しない場合は何もしない（リソース消費ゼロ）
     function findVideo() {
         const video = document.querySelector('video');

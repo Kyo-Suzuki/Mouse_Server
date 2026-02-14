@@ -3,21 +3,34 @@
 
     window.MODULE_REGISTRY.push({
         name: "fkeys",
-        order: 10,
-        // Optional style for the slide container
+        order: 10, // 左端に配置
         style: {
-            gridTemplateColumns: "repeat(7, 1fr)",
-            gridTemplateRows: "repeat(2, 1fr)"
+            gridTemplateColumns: "repeat(4, 1fr)",
+            gridTemplateRows: "repeat(4, 45px)"
         },
-        className: "grid-7-col",
         render: (createButton) => {
-            const keys = ['Esc', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', 'Del'];
+            const keys = [
+                { label: 'Esc', key: 'esc' },
+                { label: 'F1', key: 'f1' },
+                { label: 'F2', key: 'f2' },
+                { label: 'F3', key: 'f3' },
+                { label: 'F4', key: 'f4' },
+                { label: 'F5', key: 'f5' },
+                { label: 'F6', key: 'f6' },
+                { label: 'F7', key: 'f7' },
+                { label: 'F8', key: 'f8' },
+                { label: 'F9', key: 'f9' },
+                { label: 'F10', key: 'f10' },
+                { label: 'F11', key: 'f11' },
+                { label: 'F12', key: 'f12' },
+                { label: 'Win', key: 'win' },
+                { label: 'Tab', key: 'tab' },
+                { label: 'Ent', key: 'enter' }
+            ];
+
             return keys.map(k => {
-                return createButton(k, () => {
-                    let keyToSend = k.toLowerCase();
-                    if (k === 'Del') keyToSend = 'delete';
-                    if (k === 'Esc') keyToSend = 'escape';
-                    socket.emit('key', { key: keyToSend });
+                return createButton(k.label, () => {
+                    socket.emit('key', { key: k.key });
                 });
             });
         }

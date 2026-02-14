@@ -333,24 +333,40 @@
         function setupActionButton(btn, action) {
             let touchStarted = false;
             let touchInside = false;
+            let startX = 0;
+            let startY = 0;
 
             btn.addEventListener('touchstart', (e) => {
                 // e.preventDefault(); // スクロールを許可するため削除
                 touchStarted = true;
                 touchInside = true;
+                const t = e.touches[0];
+                startX = t.clientX;
+                startY = t.clientY;
                 btn.style.backgroundColor = '#007aff';
             });
 
             btn.addEventListener('touchmove', (e) => {
                 if (!touchStarted) return;
 
-                const touch = e.touches[0];
+                const t = e.touches[0];
+                // 移動距離を計算
+                const dx = Math.abs(t.clientX - startX);
+                const dy = Math.abs(t.clientY - startY);
+
+                // 10px以上動いたらスクロールとみなしてキャンセル
+                if (dx > 10 || dy > 10) {
+                    touchInside = false;
+                    btn.style.backgroundColor = '';
+                    return;
+                }
+
                 const rect = btn.getBoundingClientRect();
                 const inside = (
-                    touch.clientX >= rect.left &&
-                    touch.clientX <= rect.right &&
-                    touch.clientY >= rect.top &&
-                    touch.clientY <= rect.bottom
+                    t.clientX >= rect.left &&
+                    t.clientX <= rect.right &&
+                    t.clientY >= rect.top &&
+                    t.clientY <= rect.bottom
                 );
 
                 if (inside !== touchInside) {
@@ -399,48 +415,29 @@
                 const res = await fetch('/api/modules');
                 const files = await res.json();
 
-                if (files.length === 0) {
-                    createDefaultModule();
-                } else {
-                    window.MODULE_REGISTRY = [];
+                window.MODULE_REGISTRY = [];
 
-                    const loadPromises = files.map(file => {
-                        return new Promise((resolve, reject) => {
-                            const script = document.createElement('script');
-                            script.src = `/static/modules/${file}?t=${Date.now()}`;
-                            script.onload = () => resolve();
-                            script.onerror = () => reject();
-                            document.body.appendChild(script);
-                        });
+                const loadPromises = files.map(file => {
+                    return new Promise((resolve) => {
+                        const script = document.createElement('script');
+                        script.src = `/static/modules/${file}?t=${Date.now()}`;
+                        script.onload = () => resolve();
+                        script.onerror = () => {
+                            console.error('Failed to load module:', file);
+                            resolve(); // エラーでも続行
+                        };
+                        document.body.appendChild(script);
                     });
+                });
 
-                    await Promise.all(loadPromises);
-                    renderModules();
-                }
+                await Promise.all(loadPromises);
+                renderModules();
             } catch (e) {
-                console.error('Failed to load modules:', e);
-                createDefaultModule();
+                console.error('Failed to fetch module list:', e);
             }
         }
 
-        function createDefaultModule() {
-            const slide = document.createElement('div');
-            slide.className = 'module-slide grid-7-col';
-            slide.style.gridTemplateRows = 'repeat(2, 1fr)';
 
-            const keys = ['Esc', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', 'Del'];
-            keys.forEach(k => {
-                const btn = createButton(k, () => {
-                    let key = k.toLowerCase();
-                    if (k === 'Del') key = 'delete';
-                    if (k === 'Esc') key = 'escape';
-                    socket.emit('key', { key: key });
-                });
-                slide.appendChild(btn);
-            });
-            viewport.appendChild(slide);
-            adjustHeight();
-        }
 
         function renderModules() {
             window.MODULE_REGISTRY.sort((a, b) => (a.order || 99) - (b.order || 99));
@@ -477,26 +474,42 @@
 
             let touchStarted = false;
             let touchInside = false;
+            let startX = 0;
+            let startY = 0;
             const originalBg = style.bg || '';
 
             btn.addEventListener('touchstart', (e) => {
                 // e.preventDefault(); // スクロールを許可するため削除
                 touchStarted = true;
                 touchInside = true;
+                const t = e.touches[0];
+                startX = t.clientX;
+                startY = t.clientY;
                 btn.style.backgroundColor = '#007aff';  // 視覚的フィードバック
             });
 
             btn.addEventListener('touchmove', (e) => {
                 if (!touchStarted) return;
 
+                const t = e.touches[0];
+                // 移動距離を計算
+                const dx = Math.abs(t.clientX - startX);
+                const dy = Math.abs(t.clientY - startY);
+
+                // 10px以上動いたらスクロールとみなしてキャンセル
+                if (dx > 10 || dy > 10) {
+                    touchInside = false;
+                    btn.style.backgroundColor = originalBg;
+                    return;
+                }
+
                 // タッチ位置がボタンの範囲内かチェック
-                const touch = e.touches[0];
                 const rect = btn.getBoundingClientRect();
                 const inside = (
-                    touch.clientX >= rect.left &&
-                    touch.clientX <= rect.right &&
-                    touch.clientY >= rect.top &&
-                    touch.clientY <= rect.bottom
+                    t.clientX >= rect.left &&
+                    t.clientX <= rect.right &&
+                    t.clientY >= rect.top &&
+                    t.clientY <= rect.bottom
                 );
 
                 if (inside !== touchInside) {

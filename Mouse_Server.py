@@ -14,8 +14,13 @@ import time
 PORT = 5000  # ポート番号が衝突する場合はここを変更してください
 # ==========================================
 
-# ログ出力レベルの設定（必要に応じて調整）
-logging.basicConfig(level=logging.INFO)
+# Flask/Werkzeugの内部エラーログを抑制
+import werkzeug.serving
+def dummy_log_error(self, *args, **kwargs): pass
+werkzeug.serving.WSGIRequestHandler.log_error = dummy_log_error
+
+log = logging.getLogger('werkzeug')
+log.setLevel(logging.CRITICAL)
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'secret!'
@@ -131,10 +136,13 @@ def handle_scroll(data):
     try:
         dy = int(data.get('dy', 0))
         if dy != 0:
-            # Windowsのスクロール方向は逆 (正で上、負で下)
-            # dyが大きいほど速く動かす
-            amount = -int(dy * 10)
-            ctypes.windll.user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, amount, 0)
+            # pyautogui.scroll は正で上、負で下（Windows標準）
+            # dyはタッチ移動量なので、上スワイプ(負)なら下スクロールさせたい場合は符号反転が必要
+            # 今回は「タッチした方向にコンテンツが動く（ナチュラル）」か「バーを動かす（逆）」かによる
+            # 前回の動作に戻すため、正負の補正を確認しつつpyautoguiを使用
+            
+            # 感度調整: dy * 2 程度が標準的だったため戻す
+            pyautogui.scroll(int(dy * 2)) 
     except Exception as e:
         print(f"Scroll Error: {e}")
 
@@ -196,6 +204,12 @@ def handle_display_switch(data):
         print(f"DisplaySwitch Command Failed: {e}")
     except Exception as e:
         print(f"DisplaySwitch Error: {e}")
+
+@socketio.on('video_cmd')
+def handle_video_cmd(data):
+    # すべてのクライアントに転送（これによりPC側のブラウザが受信してJSで実行できる）
+    emit('video_execute', data, broadcast=True)
+    print(f"Video Command Broadcast: {data.get('action')}")
 
 if __name__ == '__main__':
     # 豪華な起動画面

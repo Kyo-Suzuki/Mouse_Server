@@ -11,23 +11,22 @@
         render: (createButton) => {
             const buttons = [
                 // Row 1
-                { label: '⏮️ -10s', key: 'left' }, // YouTube etc often use arrow keys
-                { label: '⏯️ Play/Pause', key: 'space' },
-                { label: '⏭️ +10s', key: 'right' },
-                { label: '🖥️ Full', key: 'f' },
+                { label: '⏮️ -10s', action: 'seek_backward' },
+                { label: '⏯️ Play/Pause', action: 'play_pause' },
+                { label: '⏭️ +10s', action: 'seek_forward' },
+                { label: '🖥️ Full', action: 'fullscreen' },
 
                 // Row 2
-                { label: 'Volume ➖', key: 'audio_vol_down' },
-                { label: 'Volume ➕', key: 'audio_vol_up' },
-                { label: '🔇 Mute', key: 'audio_mute' },
-                { label: '❌ Close', key: 'alt+f4' } // Keep logic simple for now
+                { label: 'Volume ➖', action: 'vol_down' },
+                { label: 'Volume ➕', action: 'vol_up' },
+                { label: '🔇 Mute', action: 'mute' },
+                { label: '❌ Close', action: 'close' }
             ];
 
             return buttons.map(b => {
                 return createButton(b.label, () => {
-                    // Special handling for keys that might need specific keycodes or combos
-                    // For now sending as regular keys, server handles key mapping
-                    socket.emit('key', { key: b.key });
+                    // キー送信ではなく、ビデオ操作コマンドとして送信
+                    socket.emit('video_cmd', { action: b.action });
                 });
             });
         }

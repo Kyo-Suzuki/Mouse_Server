@@ -136,13 +136,16 @@ def handle_scroll(data):
     try:
         dy = int(data.get('dy', 0))
         if dy != 0:
-            # pyautogui.scroll は正で上、負で下（Windows標準）
-            # dyはタッチ移動量なので、上スワイプ(負)なら下スクロールさせたい場合は符号反転が必要
-            # 今回は「タッチした方向にコンテンツが動く（ナチュラル）」か「バーを動かす（逆）」かによる
-            # 前回の動作に戻すため、正負の補正を確認しつつpyautoguiを使用
-            
-            # 感度調整: dy * 2 程度が標準的だったため戻す
-            pyautogui.scroll(int(dy * 2)) 
+            # pyautogui.scroll()は内部で0.1秒のPAUSEが入るため、
+            # 秒60回の送信に対して処理が追いつかずキューが無限に溜まる。
+            # ctypes直接呼び出しなら処理時間ほぼゼロで安全。
+            #
+            # WHEEL_DELTA = 120 が1ノッチ（マウスホイール1クリック）
+            # クライアントのdyは加速込みで5～40程度。
+            # * 12 で1ノッチ=dy10相当、元のpyautogui.scroll(dy*2)と体感同等。
+            clamped = max(-30, min(30, dy))
+            amount = clamped * 12
+            ctypes.windll.user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, amount, 0)
     except Exception as e:
         print(f"Scroll Error: {e}")
 
@@ -151,7 +154,10 @@ def handle_text(data):
     try:
         text = data.get('text', '')
         if text:
-            pyautogui.write(text)
+            # pyautogui.write()はASCIIのみ対応のため、
+            # クリップボード経由で貼り付ける（日本語等も正常に動作）
+            pyperclip.copy(text)
+            pyautogui.hotkey('ctrl', 'v')
             print(f"Pasted: {text}")
     except Exception as e:
         print(f"Text Error: {e}")
@@ -176,40 +182,41 @@ def handle_connect():
 def handle_disconnect():
     print("Client disconnected.")
 
-@socketio.on('display_switch')
-def handle_display_switch(data):
-    # 【究極のシンプル化】
-    # クライアントから送られたモードをそのまま実行するだけ
+# ==========================================
+# 汎用リレー: モジュールが送信したコマンドを全クライアントに転送する
+# server.pyは中身を一切解釈しない（モジュール固有の処理を書かない）
+# ==========================================
+@socketio.on('relay')
+def handle_relay(data):
+    emit('relay', data, broadcast=True)
+
+@socketio.on('server_exec')
+def handle_server_exec(data):
+    """モジュールがサーバー上で実行したいOS操作を受け取る汎用ハンドラ"""
+    action = data.get('action', '')
     try:
-        import subprocess
-        target = data.get('mode', 'extend') # 'extend' または 'external'
-        
-        # DisplaySwitch.exe は引数に /extend, /clone, /internal, /external を取る
-        # subprocess.run を使用し、shell=False (デフォルト) で安全に実行
-        if target == 'extend':
-            subprocess.run(['DisplaySwitch.exe', '/extend'], check=True)
-        elif target == 'external':
-            subprocess.run(['DisplaySwitch.exe', '/external'], check=True)
-        elif target == 'clone':
-            subprocess.run(['DisplaySwitch.exe', '/clone'], check=True)
-        elif target == 'internal':
-            subprocess.run(['DisplaySwitch.exe', '/internal'], check=True)
+        if action == 'display_switch':
+            import subprocess
+            mode = data.get('mode', 'extend')
+            valid_modes = ['extend', 'external', 'clone', 'internal']
+            if mode in valid_modes:
+                subprocess.run(['DisplaySwitch.exe', f'/{mode}'], check=True)
+                print(f"Server Exec: DisplaySwitch /{mode}")
+            else:
+                print(f"Server Exec: Unknown display mode '{mode}'")
+        elif action == 'key':
+            key = data.get('key', '')
+            if key:
+                if '+' in key:
+                    pyautogui.hotkey(*key.split('+'))
+                else:
+                    pyautogui.press(key)
         else:
-            print(f"DisplaySwitch: Unknown mode '{target}'")
-
-        print(f"DisplaySwitch Executed: {target}")
-    except FileNotFoundError:
-        print("DisplaySwitch.exe not found. This feature is only available on Windows.")
-    except subprocess.CalledProcessError as e:
-        print(f"DisplaySwitch Command Failed: {e}")
+            print(f"Server Exec: Unknown action '{action}'")
     except Exception as e:
-        print(f"DisplaySwitch Error: {e}")
+        print(f"Server Exec Error: {e}")
 
-@socketio.on('video_cmd')
-def handle_video_cmd(data):
-    # すべてのクライアントに転送（これによりPC側のブラウザが受信してJSで実行できる）
-    emit('video_execute', data, broadcast=True)
-    print(f"Video Command Broadcast: {data.get('action')}")
+
 
 if __name__ == '__main__':
     # 豪華な起動画面

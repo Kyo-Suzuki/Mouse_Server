@@ -170,10 +170,8 @@
             width: 100%;
             background-color: #222;
             border-bottom: 1px solid var(--border-color);
-            /* Height will be dynamic based on content */
             transition: height 0.3s ease;
             min-height: 60px;
-            /* Default minimum */
         }
 
         /* Hide scrollbar */
@@ -183,13 +181,11 @@
 
         .module-slide {
             flex: 0 0 100%;
-            /* Occupy full width */
             width: 100%;
             scroll-snap-align: start;
             padding: 8px;
             box-sizing: border-box;
             display: grid;
-            /* Default to grid, module can override */
             gap: 5px;
             justify-items: center;
             align-items: center;
@@ -209,7 +205,6 @@
             width: 100%;
             height: 100%;
             min-height: 40px;
-            /* Base touch target size */
             user-select: none;
         }
 
@@ -289,7 +284,7 @@
             reconnection: true,
             reconnectionDelay: 1000,
             reconnectionAttempts: Infinity,
-            transports: ['websocket', 'polling'] // ポーリングを許可
+            transports: ['websocket', 'polling']
         });
 
         // ==========================================
@@ -306,10 +301,10 @@
             scrollAccel: 0.1,  // スクロール加速の強さ
             scrollMax: 5.0,    // スクロール倍率の最大上限
 
-            // 慣性スクロール (NEW)
+            // 慣性スクロール
             inertiaFriction: 0.94,   // 摩擦 (1.0で止まらない、0.9台が推奨)
             inertiaThreshold: 0.5,   // この速度以下になったら停止
-            visualScrollScale: 1.0,  // ストライプの動きの強さ (2.0だと大げさ、1.0で指と同期)
+            visualScrollScale: 1.0,  // ストライプの動きの強さ
 
             // 右クリック判定
             rightClickThreshold: 500 // 右クリックと判定する時間 (ms)
@@ -329,22 +324,21 @@
         const scrollZone = document.getElementById('scroll-zone');
         const statusInd = document.getElementById('status');
         const textInput = document.getElementById('text-input');
-        // toolbar変数はmodules-viewport統合により廃止
 
-        // シンプルな2ボタン方式
+        // 汎用: ディスプレイ切替ボタン
         const btnPc = document.getElementById('btn-pc-mode');
         const btnTv = document.getElementById('btn-tv-mode');
 
         btnPc.addEventListener('touchstart', (e) => {
             e.preventDefault();
-            socket.emit('display_switch', { mode: 'extend' });
+            socket.emit('server_exec', { action: 'display_switch', mode: 'extend' });
             btnPc.style.backgroundColor = '#007aff';
             setTimeout(() => btnPc.style.backgroundColor = '', 100);
         });
 
         btnTv.addEventListener('touchstart', (e) => {
             e.preventDefault();
-            socket.emit('display_switch', { mode: 'external' });
+            socket.emit('server_exec', { action: 'display_switch', mode: 'external' });
             btnTv.style.backgroundColor = '#007aff';
             setTimeout(() => btnTv.style.backgroundColor = '', 100);
         });
@@ -357,7 +351,6 @@
         // ==========================================
         const viewport = document.getElementById('modules-viewport');
 
-        // 1. Load Modules
         async function loadModules() {
             try {
                 const res = await fetch('/api/modules');
@@ -366,12 +359,12 @@
                 if (files.length === 0) {
                     createDefaultModule();
                 } else {
-                    window.MODULE_REGISTRY = []; // Global registry
+                    window.MODULE_REGISTRY = [];
 
                     const loadPromises = files.map(file => {
                         return new Promise((resolve, reject) => {
                             const script = document.createElement('script');
-                            script.src = `/static/modules/${file}?t=${Date.now()}`; // キャッシュ回避
+                            script.src = `/static/modules/${file}?t=${Date.now()}`;
                             script.onload = () => resolve();
                             script.onerror = () => reject();
                             document.body.appendChild(script);
@@ -387,13 +380,10 @@
             }
         }
 
-        // ... createDefaultModule function inside renderModules context or move up ...
-
         function createDefaultModule() {
-            // Default F-Keys (Internal Fallback)
             const slide = document.createElement('div');
             slide.className = 'module-slide grid-7-col';
-            slide.style.gridTemplateRows = 'repeat(2, 1fr)'; // 2 rows
+            slide.style.gridTemplateRows = 'repeat(2, 1fr)';
 
             const keys = ['Esc', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', 'Del'];
             keys.forEach(k => {
@@ -406,11 +396,10 @@
                 slide.appendChild(btn);
             });
             viewport.appendChild(slide);
-            adjustHeight(); // Initial adjust
+            adjustHeight();
         }
 
         function renderModules() {
-            // Sort modules by name or index if provided in registry
             window.MODULE_REGISTRY.sort((a, b) => (a.order || 99) - (b.order || 99));
 
             window.MODULE_REGISTRY.forEach(mod => {
@@ -421,12 +410,10 @@
 
                 const slide = document.createElement('div');
                 slide.className = 'module-slide';
-                // Apply optional custom grid/style from module
                 if (mod.style) Object.assign(slide.style, mod.style);
-                if (mod.classeName) slide.classList.add(mod.className);
+                if (mod.className) slide.classList.add(mod.className);
 
-                // Render content
-                const content = mod.render(createButton); // Pass helper
+                const content = mod.render(createButton);
                 if (Array.isArray(content)) {
                     content.forEach(el => slide.appendChild(el));
                 } else {
@@ -437,19 +424,17 @@
             adjustHeight();
         }
 
-        // Helper to create valid styled button
         function createButton(label, onClick, style = {}) {
             const btn = document.createElement('div');
             btn.className = 'module-btn';
-            btn.innerHTML = label; // Allow HTML like icons
+            btn.innerHTML = label;
             if (style.color) btn.style.color = style.color;
             if (style.bg) btn.style.backgroundColor = style.bg;
-            if (style.gridArea) btn.style.gridArea = style.gridArea; // For grid layouts
+            if (style.gridArea) btn.style.gridArea = style.gridArea;
 
             btn.addEventListener('touchstart', (e) => {
                 e.preventDefault();
                 onClick();
-                // Feedback
                 const originalBg = btn.style.backgroundColor;
                 btn.style.backgroundColor = '#007aff';
                 setTimeout(() => btn.style.backgroundColor = originalBg, 100);
@@ -457,34 +442,30 @@
             return btn;
         }
 
-        // 2. Dynamic Resizing Logic
         function adjustHeight() {
-            // Determine active slide
             const index = Math.round(viewport.scrollLeft / viewport.clientWidth);
             const slides = viewport.getElementsByClassName('module-slide');
             if (slides[index]) {
                 const height = slides[index].scrollHeight;
-                // Add some padding buffer if needed, but scrollHeight includes padding
                 viewport.style.height = `${height}px`;
-                // Trackpad is flex: 1, so it automatically fills remaining space
             }
         }
 
-        // Listen for scroll end to snap and resize
         let isScrolling;
         viewport.addEventListener('scroll', () => {
             window.clearTimeout(isScrolling);
             isScrolling = setTimeout(() => {
                 adjustHeight();
-            }, 66); // Run shortly after scroll stops
+            }, 66);
         });
 
-        // Also adjust on resize/orientation change
         window.addEventListener('resize', adjustHeight);
 
-        // Start Loading
         loadModules();
 
+        // ==========================================
+        // タッチ操作（マウス移動・スクロール・クリック・ドラッグ）
+        // ==========================================
         let lastX = 0, lastY = 0;
         let isTouching = false;
         let isScrollMode = false;
@@ -493,9 +474,9 @@
         let maxFingers = 0;
         let pendingDx = 0;
         let pendingDy = 0;
-        let pendingScrollY = 0; // スクロール累積用
-        let scrollOffset = 0; // グラデーション移動用
-        let lastSecondaryY = 0; // 2本目の指用
+        let pendingScrollY = 0;
+        let scrollOffset = 0;
+        let lastSecondaryY = 0;
 
         // 慣性用
         let velocityY = 0;
@@ -509,13 +490,11 @@
 
         // --- 通信流量を制限する統合ループ ---
         function sendEvents() {
-            // マウス移動の送信
             if (!isScrollMode && (pendingDx !== 0 || pendingDy !== 0)) {
                 socket.emit('move', { dx: Math.round(pendingDx), dy: Math.round(pendingDy) });
                 pendingDx = 0;
                 pendingDy = 0;
             }
-            // スクロールの送信 (フラディング防止)
             if (pendingScrollY !== 0) {
                 socket.emit('scroll', { dy: Math.round(pendingScrollY) });
                 pendingScrollY = 0;
@@ -524,13 +503,11 @@
         }
         requestAnimationFrame(sendEvents);
 
-        // 慣性スクロールのループ (計算と表示のみ行い、送信は蓄積変数へ)
+        // 慣性スクロールのループ
         function applyInertia() {
             if (Math.abs(velocityY) > CONFIG.inertiaThreshold) {
-                // 直接emitせず累積変数に入れる
                 pendingScrollY += velocityY;
 
-                // グラデーションの移動
                 scrollOffset += velocityY * CONFIG.visualScrollScale;
                 scrollZone.style.backgroundPosition = `0 ${scrollOffset}px`;
 
@@ -546,7 +523,6 @@
         trackpad.addEventListener('touchstart', (e) => {
             if (e.cancelable) e.preventDefault();
 
-            // 慣性停止
             if (inertiaRaf) {
                 cancelAnimationFrame(inertiaRaf);
                 inertiaRaf = null;
@@ -572,22 +548,20 @@
                 lastMoveTime = Date.now();
                 isTouching = true;
 
-                // 長押し判定タイマー開始 (1秒)
                 isLongPress = false;
-                touchDot.style.background = 'rgba(255, 215, 0, 0.3)'; // 初期色
-                touchDot.style.boxShadow = '0 0 15px rgba(255, 215, 0, 0.4)'; // 初期影
+                touchDot.style.background = 'rgba(255, 215, 0, 0.3)';
+                touchDot.style.boxShadow = '0 0 15px rgba(255, 215, 0, 0.4)';
                 longPressTimer = setTimeout(() => {
                     isLongPress = true;
-                    touchDot.style.background = 'rgba(255, 50, 50, 0.6)'; // 長押し確定で赤に
-                    touchDot.style.boxShadow = '0 0 25px rgba(255, 50, 50, 0.8)'; // 影も赤く強調
+                    touchDot.style.background = 'rgba(255, 50, 50, 0.6)';
+                    touchDot.style.boxShadow = '0 0 25px rgba(255, 50, 50, 0.8)';
                 }, CONFIG.rightClickThreshold);
 
-                // スクロールゾーン判定 (右下1/3)
                 if (relX > rect.width - 70 && relY > rect.height * 0.66) {
                     isScrollMode = true;
                     touchDot.style.display = 'none';
                     scrollZone.classList.add('scrolling');
-                    clearTimeout(longPressTimer); // スクロール時は長押し無効
+                    clearTimeout(longPressTimer);
                 } else {
                     isScrollMode = false;
                     touchDot.style.display = 'block';
@@ -596,7 +570,6 @@
                 }
             }
 
-            // 2本目の指が置かれたら位置を記憶
             if (e.touches.length >= 2) {
                 lastSecondaryY = e.touches[1].clientY;
             }
@@ -626,21 +599,16 @@
             if (isScrollMode) {
                 const absDy = Math.abs(dy);
                 if (absDy > 0.1) {
-                    // 加速計算: Base + (Speed * Accel)
                     let multiplier = CONFIG.scrollBase + (absDy * CONFIG.scrollAccel);
                     if (multiplier > CONFIG.scrollMax) multiplier = CONFIG.scrollMax;
 
                     const finalDy = dy * multiplier;
-
-                    // 直接emitせず蓄積する
                     pendingScrollY += finalDy;
 
-                    // 速度計算 (慣性用)
                     if (dt > 0) {
-                        velocityY = finalDy; // 最后一个フレームの移動量をそのまま初速に
+                        velocityY = finalDy;
                     }
 
-                    // グラデーションの移動 (加速後の値で同期)
                     scrollOffset += finalDy * CONFIG.visualScrollScale;
                     scrollZone.style.backgroundPosition = `0 ${scrollOffset}px`;
                 }
@@ -651,15 +619,12 @@
                 const distFromStart = Math.sqrt(Math.pow(t.clientX - startX, 2) + Math.pow(t.clientY - startY, 2));
 
                 if (!isLongPress && distFromStart > 15) {
-                    // まだ赤くなっていない時に15px動いたら、長押し（右クリック/ドラッグ）をキャンセルして通常移動へ
                     clearTimeout(longPressTimer);
                 }
 
                 if (isLongPress && !isDragging && (dx !== 0 || dy !== 0)) {
-                    // 赤い状態（長押し確定）で少しでも動いたら、その場でドラッグ開始
                     isDragging = true;
                     socket.emit('mouse_down', { button: 'left' });
-                    // 起点がずれないよう、このフレームの移動量は「0」として捨て、押し下げ地点を固定する
                     dx = 0;
                     dy = 0;
                 }
@@ -674,33 +639,27 @@
                 }
             }
 
-            // 【修正】2本目の指が「スクロールゾーン」内にある時だけスクロール処理
+            // 2本目の指がスクロールゾーン内にある時だけスクロール処理
             if (e.touches.length >= 2) {
                 const t2 = e.touches[1];
-                const rect = trackpad.getBoundingClientRect();
-                const relX2 = t2.clientX - rect.left;
-                const relY2 = t2.clientY - rect.top;
+                const rect2 = trackpad.getBoundingClientRect();
+                const relX2 = t2.clientX - rect2.left;
+                const relY2 = t2.clientY - rect2.top;
 
-                // 2本目の指がスクロールゾーン内にいるか判定
-                if (relX2 > rect.width - 70 && relY2 > rect.height * 0.66) {
+                if (relX2 > rect2.width - 70 && relY2 > rect2.height * 0.66) {
                     const currY2 = t2.clientY;
                     const dy2 = currY2 - lastSecondaryY;
                     const absDy2 = Math.abs(dy2);
 
                     if (absDy2 > 0.1) {
-                        // 1本指時と完全に同じ加速ロジックを適用
                         let multiplier = CONFIG.scrollBase + (absDy2 * CONFIG.scrollAccel);
                         if (multiplier > CONFIG.scrollMax) multiplier = CONFIG.scrollMax;
 
                         const finalDy2 = dy2 * multiplier;
-
-                        // 直接emitせず蓄積する
                         pendingScrollY += finalDy2;
 
-                        // 慣性用の速度保存
                         velocityY = finalDy2;
 
-                        // ストライプの移動 (加速後の値で同期)
                         scrollOffset += finalDy2 * CONFIG.visualScrollScale;
                         scrollZone.style.backgroundPosition = `0 ${scrollOffset}px`;
                         scrollZone.classList.add('scrolling');
@@ -727,7 +686,7 @@
             const currentRelY = t.clientY - rect.top;
             const dist = Math.sqrt(Math.pow(t.clientX - startX, 2) + Math.pow(t.clientY - startY, 2));
 
-            // 慣性開始判定 (離された指がスクロール中または高速度なら開始)
+            // 慣性開始判定
             const timeSinceLastMove = now - lastMoveTime;
             if (timeSinceLastMove < 100 && Math.abs(velocityY) > CONFIG.inertiaThreshold) {
                 if (inertiaRaf) cancelAnimationFrame(inertiaRaf);
@@ -740,9 +699,7 @@
             }
 
             if (e.touches.length === 0) {
-                // クリック判定 (300ms以内、20px移動以内をタップとみなす)
                 if (isDragging) {
-                    // ドラッグ中ならドラッグ終了
                     socket.emit('mouse_up', { button: 'left' });
                     isDragging = false;
                 } else if (touchDuration < 300 && dist < 20) {
@@ -750,12 +707,10 @@
                     const tapInterval = now - lastTapTime;
 
                     if (tapInterval < 300 && tapDist < 35) {
-                        // ダブルタップ -> ダブルクリック
                         socket.emit('click', { button: 'left', double: true });
                         createRipple(currentRelX, currentRelY, 'rgba(255, 255, 255, 0.9)');
                         lastTapTime = 0;
                     } else {
-                        // シングルタップ -> シングルクリック
                         socket.emit('click', { button: 'left', double: false });
                         createRipple(currentRelX, currentRelY);
                         lastTapTime = now;
@@ -763,9 +718,8 @@
                         lastTapY = currentRelY;
                     }
                 } else if (isLongPress && dist < 25) {
-                    // 長押し（赤色）のまま動かさず離した -> 右クリック
                     socket.emit('click', { button: 'right', double: false });
-                    createRipple(currentRelX, currentRelY, 'rgba(255, 50, 50, 0.8)'); // 右クリックは赤波紋
+                    createRipple(currentRelX, currentRelY, 'rgba(255, 50, 50, 0.8)');
                 }
 
                 clearTimeout(longPressTimer);

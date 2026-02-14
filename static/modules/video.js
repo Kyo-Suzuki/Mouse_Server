@@ -6,11 +6,13 @@
         order: 20,
         style: {
             gridTemplateColumns: "repeat(4, 1fr)",
-            gridTemplateRows: "repeat(2, 50px)" // Taller buttons for easy access
+            gridTemplateRows: "repeat(2, 50px)"
         },
         init: (socket) => {
-            // 受信側の処理をモジュール内に閉じ込める
-            socket.on('video_execute', (data) => {
+            // リレーされてきたビデオ操作コマンドを受信
+            // PC側のブラウザ（Tampermonkeyや別タブ）で動いている場合に有効
+            socket.on('relay', (data) => {
+                if (data.type !== 'video_cmd') return;
                 const video = document.querySelector('video');
                 if (!video) return;
 
@@ -20,10 +22,10 @@
                         else video.pause();
                         break;
                     case 'seek_forward':
-                        video.currentTime += 10;
+                        video.currentTime += (data.seconds || 10);
                         break;
                     case 'seek_backward':
-                        video.currentTime -= 10;
+                        video.currentTime -= (data.seconds || 10);
                         break;
                     case 'vol_up':
                         video.volume = Math.min(1, video.volume + 0.1);
@@ -36,34 +38,40 @@
                         break;
                     case 'fullscreen':
                         if (!document.fullscreenElement) {
-                            video.requestFullscreen().catch(err => console.log("FS Error", err));
+                            video.requestFullscreen().catch(() => { });
                         } else {
                             document.exitFullscreen();
                         }
                         break;
                 }
-                console.log("Video Module Action Executed:", data.action);
             });
         },
         render: (createButton) => {
+            // リモコン側: ボタンを押すとrelayイベントでコマンドを送信
+            // サーバーが全クライアントに転送し、videoタグを持つクライアントが実行する
             const buttons = [
-                // Row 1
+                // Row 1: 再生制御
                 { label: '⏮️ -10s', action: 'seek_backward' },
-                { label: '⏯️ Play/Pause', action: 'play_pause' },
+                { label: '⏯️ Play', action: 'play_pause' },
                 { label: '⏭️ +10s', action: 'seek_forward' },
                 { label: '🖥️ Full', action: 'fullscreen' },
 
-                // Row 2
-                { label: 'Volume ➖', action: 'vol_down' },
-                { label: 'Volume ➕', action: 'vol_up' },
+                // Row 2: 音量
+                { label: '🔉 Vol-', action: 'vol_down' },
+                { label: '🔊 Vol+', action: 'vol_up' },
                 { label: '🔇 Mute', action: 'mute' },
-                { label: '❌ Close', action: 'close' }
+                { label: '⏹️ Esc', action: 'escape_key' }
             ];
 
             return buttons.map(b => {
                 return createButton(b.label, () => {
-                    // キー送信ではなく、ビデオ操作コマンドとして送信
-                    socket.emit('video_cmd', { action: b.action });
+                    if (b.action === 'escape_key') {
+                        // Escapeはキー送信（全画面解除等）
+                        socket.emit('key', { key: 'escape' });
+                    } else {
+                        // videoタグ操作コマンドをリレー
+                        socket.emit('relay', { type: 'video_cmd', action: b.action });
+                    }
                 });
             });
         }

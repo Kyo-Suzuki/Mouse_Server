@@ -493,6 +493,7 @@
         let maxFingers = 0;
         let pendingDx = 0;
         let pendingDy = 0;
+        let pendingScrollY = 0; // スクロール累積用
         let scrollOffset = 0; // グラデーション移動用
         let lastSecondaryY = 0; // 2本目の指用
 
@@ -506,26 +507,34 @@
         let isLongPress = false;
         let isDragging = false;
 
-        function sendMove() {
+        // --- 通信流量を制限する統合ループ ---
+        function sendEvents() {
+            // マウス移動の送信
             if (!isScrollMode && (pendingDx !== 0 || pendingDy !== 0)) {
                 socket.emit('move', { dx: Math.round(pendingDx), dy: Math.round(pendingDy) });
                 pendingDx = 0;
                 pendingDy = 0;
             }
-            requestAnimationFrame(sendMove);
+            // スクロールの送信 (フラディング防止)
+            if (pendingScrollY !== 0) {
+                socket.emit('scroll', { dy: Math.round(pendingScrollY) });
+                pendingScrollY = 0;
+            }
+            requestAnimationFrame(sendEvents);
         }
-        requestAnimationFrame(sendMove);
+        requestAnimationFrame(sendEvents);
 
-        // 慣性スクロールのループ
+        // 慣性スクロールのループ (計算と表示のみ行い、送信は蓄積変数へ)
         function applyInertia() {
             if (Math.abs(velocityY) > CONFIG.inertiaThreshold) {
-                socket.emit('scroll', { dy: velocityY });
+                // 直接emitせず累積変数に入れる
+                pendingScrollY += velocityY;
 
                 // グラデーションの移動
                 scrollOffset += velocityY * CONFIG.visualScrollScale;
                 scrollZone.style.backgroundPosition = `0 ${scrollOffset}px`;
 
-                velocityY *= CONFIG.inertiaFriction; // 減速
+                velocityY *= CONFIG.inertiaFriction;
                 inertiaRaf = requestAnimationFrame(applyInertia);
             } else {
                 velocityY = 0;
@@ -621,8 +630,8 @@
                     let multiplier = CONFIG.scrollBase + (absDy * CONFIG.scrollAccel);
                     if (multiplier > CONFIG.scrollMax) multiplier = CONFIG.scrollMax;
 
-                    const finalDy = dy * multiplier;
-                    socket.emit('scroll', { dy: finalDy });
+                    // 直接emitせず蓄積する
+                    pendingScrollY += finalDy;
 
                     // 速度計算 (慣性用)
                     if (dt > 0) {
@@ -681,8 +690,8 @@
                         let multiplier = CONFIG.scrollBase + (absDy2 * CONFIG.scrollAccel);
                         if (multiplier > CONFIG.scrollMax) multiplier = CONFIG.scrollMax;
 
-                        const finalDy2 = dy2 * multiplier;
-                        socket.emit('scroll', { dy: finalDy2 });
+                        // 直接emitせず蓄積する
+                        pendingScrollY += finalDy2;
 
                         // 慣性用の速度保存
                         velocityY = finalDy2;

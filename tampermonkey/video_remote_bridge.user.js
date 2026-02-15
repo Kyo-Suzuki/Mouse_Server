@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         Mouse Server - Video Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.2.6
+// @version      0.3.1
 // @description  Mouse Serverのリモコンからブラウザ上のビデオタグをJS操作で制御するブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*/*
+// @connect      YOUR-PC.local
 // @grant        none
 // @run-at       document-idle
 // ==/UserScript==
@@ -17,14 +18,8 @@
     // ==========================================
     // 設定: Mouse ServerのURLを環境に合わせて変更してください
     // ==========================================
-    const MOUSE_SERVER_URL = 'http://YOUR-PC.local:5000';
+    const MOUSE_SERVER_URL = 'https://YOUR-PC.local:5000';
     // ==========================================
-
-    // HTTPSページではMixed Contentブロックにより接続できない
-    if (location.protocol === 'https:') {
-        console.warn('[Mouse Server Bridge] HTTPSページのためスキップ（Mixed Contentブロック）');
-        return;
-    }
 
     // ページ内にvideoタグが存在しない場合は何もしない（リソース消費ゼロ）
     function findVideo() {
@@ -58,7 +53,8 @@
                 reconnection: true,
                 reconnectionDelay: 3000,
                 reconnectionAttempts: Infinity,
-                transports: ['websocket'] // WebSocketのみ（ポーリング不要）
+                transports: ['websocket'], // WebSocketのみ（ポーリング不要）
+                secure: true
             });
 
             socket.on('connect', () => {

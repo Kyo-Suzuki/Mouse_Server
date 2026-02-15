@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         Mouse Server - DEBUG Relay Test
 // @namespace    http://tampermonkey.net/
-// @version      1.0.0
+// @version      0.3.1
 // @description  サーバーからのrelayコマンドを受信できているかテストするスクリプト（video操作なし）
 // @author       Mouse Server
 // @match        *://*/*
+// @connect      YOUR-PC.local
 // @grant        none
 // @run-at       document-idle
 // ==/UserScript==
@@ -20,19 +21,8 @@
     // ==========================================
     // 設定
     // ==========================================
-    const MOUSE_SERVER_URL = 'http://YOUR-PC.local:5000';
+    const MOUSE_SERVER_URL = 'https://YOUR-PC.local:5000';
     // ==========================================
-
-    // HTTPSページではMixed Contentブロックにより接続できない
-    if (location.protocol === 'https:') {
-        console.warn('%c[⚠️ Mixed Content警告]', 'color: #fa0; font-weight: bold; font-size: 14px');
-        console.warn('[DEBUG] このページはHTTPSです。HTTP Mouse Serverへの接続はブラウザによってブロックされます。');
-        console.warn('[DEBUG] 解決策:');
-        console.warn('  1. HTTPサイト（またはfile://のローカルHTML）で試す');
-        console.warn('  2. Mouse ServerをHTTPS化する（難易度高）');
-        console.warn('[DEBUG] スクリプトを終了します。');
-        return;
-    }
 
     // Socket.IO CDNを読み込む
     const script = document.createElement('script');
@@ -46,7 +36,8 @@
             reconnection: true,
             reconnectionDelay: 3000,
             reconnectionAttempts: Infinity,
-            transports: ['websocket']
+            transports: ['websocket'],
+            secure: true
         });
 
         // 接続イベント

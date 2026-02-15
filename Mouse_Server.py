@@ -242,10 +242,11 @@ if __name__ == '__main__':
     print(f"\033[93m  【ローカルIP】    \033[97m{local_ip}")
     print(f"\033[93m  【ポート番号】    \033[97m{PORT}")
     print("\033[96m" + "-"*70)
-    print(f"\033[95m  【接続用URL】     \033[94m\033[4mhttp://{hostname}.local:{PORT}\033[0m")
+    print(f"\033[95m  【接続用URL】     \033[94m\033[4mhttps://{hostname}.local:{PORT}\033[0m")
     print("\033[96m" + "-"*70)
     print("\033[91m  【重要】 システム画面やインストーラーを操作するには、")
     print("         VSCodeやターミナルを「管理者として実行」してください。")
     print("\033[96m" + "="*70 + "\033[0m")
-    # デバッグモードは無効（VSCodeなどのデバッガと競合するため）
-    socketio.run(app, host='0.0.0.0', port=PORT, log_output=False)
+    # SSL/TLS設定(mkcertで生成したファイルを指定)
+    socketio.run(app, host='0.0.0.0', port=PORT, log_output=False, 
+                 ssl_context=('cert.pem', 'key.pem'))

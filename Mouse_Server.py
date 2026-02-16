@@ -171,13 +171,23 @@ def handle_key(data):
     except Exception as e:
         print(f"Key Error: {e}")
 
+# 接続中のクライアント数を管理
+connected_clients = 0
+
 @socketio.on('connect')
 def handle_connect():
-    print(f"Client connected: {request.remote_addr}")
+    global connected_clients
+    connected_clients += 1
+    # print(f"Client connected: {request.remote_addr} (Total: {connected_clients})")
+    # ログを静かにし、接続数だけを1行で出す（または全く出さない）
+    # consoleを汚さないように、接続時は「+」1文字出す程度にするのも手です
+    print(f" [+] Connected: {request.remote_addr} | Total: {connected_clients}")
 
 @socketio.on('disconnect')
 def handle_disconnect():
-    print("Client disconnected.")
+    global connected_clients
+    connected_clients = max(0, connected_clients - 1)
+    print(f" [-] Disconnected | Total: {connected_clients}")
 
 # ==========================================
 # 汎用リレー: モジュールが送信したコマンドを全クライアントに転送する

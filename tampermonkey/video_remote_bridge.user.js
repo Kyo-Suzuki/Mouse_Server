@@ -46,13 +46,13 @@
 
     function manageConnection() {
         const hasFocus = document.hasFocus();
-        const hasVideo = !!findVideo();
+        // const hasVideo = !!findVideo(); // ビデオ有無による判定制限を撤廃
 
-        // 接続条件: タブにフォーカスがあり、かつビデオが存在する
-        if (hasFocus && hasVideo) {
+        // 接続条件: タブにフォーカスがあるかどうかだけ
+        if (hasFocus) {
             if (!socket) {
                 loadSocketLib(() => {
-                    console.log('[🔵 Mouse Server Bridge] 有効なビデオを検出したため接続します');
+                    console.log('[🔵 Mouse Server Bridge] フォーカス検出により接続');
                     socket = io(MOUSE_SERVER_URL, {
                         reconnection: true,
                         transports: ['websocket'],
@@ -60,10 +60,10 @@
                     });
 
                     socket.on('relay', (data) => {
-                        // フォーカスがある（キーボードが適用される）タブのみ反応させる
                         if (!document.hasFocus()) return;
-
                         if (data.type !== 'video_cmd') return;
+
+                        // 操作実行時にビデオを探す（接続時には必須としない）
                         const v = findVideo();
                         if (!v) return;
 
@@ -119,13 +119,8 @@
     window.addEventListener('focus', manageConnection);
     window.addEventListener('blur', manageConnection);
 
-    const observer = new MutationObserver(() => {
-        // 未接続の時に、ビデオが後から出てきて、かつ今フォーカスがある場合のみチェックする
-        if (!socket && document.hasFocus()) {
-            manageConnection();
-        }
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
+    // MutationObserverは不要（ビデオを待たずにフォーカスだけで接続するため）
+    // const observer = new MutationObserver(...) 
 
     // 初回実行
     manageConnection();

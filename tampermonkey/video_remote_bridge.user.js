@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - Video Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.3.5
+// @version      0.3.6
 // @description  Mouse Serverのリモコンからブラウザ上のビデオタグをJS操作で制御するブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*/*
@@ -45,11 +45,11 @@
     }
 
     function manageConnection() {
-        const isVisible = document.visibilityState === 'visible';
+        const hasFocus = document.hasFocus();
         const hasVideo = !!findVideo();
 
-        // 接続すべき条件: タブが見えていて、かつビデオが存在する
-        if (isVisible && hasVideo) {
+        // 接続条件: タブにフォーカスがあり、かつビデオが存在する
+        if (hasFocus && hasVideo) {
             if (!socket) {
                 loadSocketLib(() => {
                     console.log('[🔵 Mouse Server Bridge] 有効なビデオを検出したため接続します');
@@ -80,9 +80,8 @@
         } else {
             // 条件から外れたら切断（またはそもそも作らない）
             if (socket && socket.connected) {
-                console.log('[🔵 Mouse Server Bridge] タブが非表示またはビデオ消失のため切断します');
+                console.log('[🔵 Mouse Server Bridge] フォーカス消失のため切断');
                 socket.disconnect();
-                // 完全に破棄して、次回の表示時に新規接続させる（サーバーログを綺麗にするため）
                 socket = null;
             }
         }
@@ -117,15 +116,12 @@
     }
 
     // 各種イベント監視
-    document.addEventListener('visibilitychange', manageConnection);
+    window.addEventListener('focus', manageConnection);
+    window.addEventListener('blur', manageConnection);
 
     const observer = new MutationObserver(() => {
-        // すでに接続済みかつビデオが見つかっているなら、余計なチェックはしない
-        if (socket && socket.connected && findVideo()) {
-            return;
-        }
-
-        if (document.visibilityState === 'visible') {
+        // 未接続の時に、ビデオが後から出てきて、かつ今フォーカスがある場合のみチェックする
+        if (!socket && document.hasFocus()) {
             manageConnection();
         }
     });

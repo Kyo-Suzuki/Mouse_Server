@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - Video Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.3.6
+// @version      0.3.8
 // @description  Mouse Serverのリモコンからブラウザ上のビデオタグをJS操作で制御するブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*/*
@@ -27,64 +27,76 @@
     }
 
     let socket = null;
-    let socketIOReady = false;
+    let isLoadingLib = false;
 
-    // Socket.IO ライブラリの読み込み（一度だけ）
+    // Socket.IO ライブラリの読み込み（排他制御付き）
     function loadSocketLib(callback) {
         if (window.io) {
             callback();
             return;
         }
+        if (isLoadingLib) return; // 既に読み込み中なら何もしない
+        isLoadingLib = true;
+
         const script = document.createElement('script');
         script.src = 'https://cdn.socket.io/4.7.2/socket.io.min.js';
         script.onload = () => {
-            socketIOReady = true;
+            isLoadingLib = false;
             callback();
+        };
+        script.onerror = () => {
+            isLoadingLib = false;
+            console.error('[❌ Mouse Server Bridge] Socket.IO CDN読み込み失敗');
         };
         document.head.appendChild(script);
     }
 
     function manageConnection() {
-        const hasFocus = document.hasFocus();
-        // const hasVideo = !!findVideo(); // ビデオ有無による判定制限を撤廃
-
-        // 接続条件: タブにフォーカスがあるかどうかだけ
-        if (hasFocus) {
-            if (!socket) {
-                loadSocketLib(() => {
-                    console.log('[🔵 Mouse Server Bridge] フォーカス検出により接続');
-                    socket = io(MOUSE_SERVER_URL, {
-                        reconnection: true,
-                        transports: ['websocket'],
-                        secure: true
-                    });
-
-                    socket.on('relay', (data) => {
-                        if (!document.hasFocus()) return;
-                        if (data.type !== 'video_cmd') return;
-
-                        // 操作実行時にビデオを探す（接続時には必須としない）
-                        const v = findVideo();
-                        if (!v) return;
-
-                        console.log('[🎬 Mouse Server Bridge] 操作実行:', data.action);
-                        handleVideoCommand(v, data);
-                    });
-
-                    socket.on('connect', () => console.log('[✅ Mouse Server Bridge] 接続中'));
-                    socket.on('disconnect', () => console.log('[❌ Mouse Server Bridge] 切断済'));
-                });
-            } else if (!socket.connected) {
-                socket.connect();
-            }
-        } else {
-            // 条件から外れたら切断（またはそもそも作らない）
-            if (socket && socket.connected) {
+        if (!document.hasFocus()) {
+            // フォーカスがないなら即座に切断＆破棄（ゾンビ防止）
+            if (socket) {
                 console.log('[🔵 Mouse Server Bridge] フォーカス消失のため切断');
                 socket.disconnect();
                 socket = null;
+                // 全てのSocketインスタンスの可能性を排除するため
+                // ライブラリ側で管理されている接続があればそれも考慮したいが、
+                // 基本はsocket = nullで十分
             }
+            return;
         }
+
+        // --- ここからはフォーカスがある場合の処理 ---
+        const hasVideo = !!findVideo();
+        if (!hasVideo) return; // 動画がないなら繋がない（お好みで調整してください）
+
+        if (socket && socket.connected) return; // 既に接続済みなら何もしない
+
+        loadSocketLib(() => {
+            // コールバック内で念のため再度、多重作成を防ぐ
+            if (socket) return;
+
+            console.log('[🔵 Mouse Server Bridge] 接続開始...');
+            socket = io(MOUSE_SERVER_URL, {
+                reconnection: true,
+                transports: ['websocket'], // ユーザーの希望により固定
+                secure: true
+            });
+
+            socket.on('relay', (data) => {
+                if (!document.hasFocus()) return;
+                if (data.type !== 'video_cmd') return;
+
+                // 操作実行時にビデオを探す（接続時には必須としない）
+                const v = findVideo();
+                if (!v) return;
+
+                console.log('[🎬 Mouse Server Bridge] 操作実行:', data.action);
+                handleVideoCommand(v, data);
+            });
+
+            socket.on('connect', () => console.log('[✅ Mouse Server Bridge] 接続中'));
+            socket.on('disconnect', () => console.log('[❌ Mouse Server Bridge] 切断済'));
+        });
     }
 
     function handleVideoCommand(video, data) {

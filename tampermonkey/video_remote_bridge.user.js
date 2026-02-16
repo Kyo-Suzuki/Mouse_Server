@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - Video Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.3.1
+// @version      0.3.2
 // @description  Mouse Serverのリモコンからブラウザ上のビデオタグをJS操作で制御するブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*/*
@@ -71,7 +71,13 @@
 
             // リレーされたコマンドを受信
             socket.on('relay', (data) => {
-                console.log('[📩 Mouse Server Bridge] relayイベント受信:', data);
+                // アクティブなタブ（現在表示されているタブ）以外は無視する
+                if (document.visibilityState !== 'visible') {
+                    // console.debug('[ℹ️ Mouse Server Bridge] 背景タブのため無視:', data.action);
+                    return;
+                }
+
+                console.log('[📩 Mouse Server Bridge] relayイベント受信 (Active Tab):', data);
 
                 if (data.type !== 'video_cmd') {
                     console.log('[⚠️ Mouse Server Bridge] video_cmd以外のリレーイベント（スキップ）');

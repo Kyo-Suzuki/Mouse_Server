@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - Video Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.3.8
+// @version      0.3.9
 // @description  Mouse Serverのリモコンからブラウザ上のビデオタグをJS操作で制御するブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*/*
@@ -121,8 +121,21 @@
                 video.muted = !video.muted;
                 break;
             case 'fullscreen':
-                if (!document.fullscreenElement) video.requestFullscreen().catch(e => console.error(e));
-                else document.exitFullscreen();
+                if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+                    const rfs = video.requestFullscreen || video.webkitRequestFullscreen || video.mozRequestFullScreen || video.msRequestFullscreen;
+                    if (rfs) {
+                        rfs.call(video).then(() => {
+                            console.log('[✅ Mouse Server Bridge] 全画面ON');
+                        }).catch((e) => {
+                            console.error('[❌ Mouse Server Bridge] 全画面失敗 (ブラウザ制限):', e.message);
+                            console.warn('[ℹ️] リモコン操作を受け付けるには、ページをどこでも良いので一度クリックしてください。');
+                        });
+                    }
+                } else {
+                    const efs = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
+                    if (efs) efs.call(document);
+                    console.log('[✅ Mouse Server Bridge] 全画面OFF');
+                }
                 break;
         }
     }

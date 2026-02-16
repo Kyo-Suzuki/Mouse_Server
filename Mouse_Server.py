@@ -75,10 +75,6 @@ def list_modules():
     files = [f for f in os.listdir(modules_dir) if f.endswith('.js')]
     return jsonify(files)
 
-@app.route('/api/status')
-def status():
-    return jsonify({'clients': connected_clients})
-
 @app.route('/')
 def index():
     return render_template('index.html')
@@ -182,16 +178,17 @@ connected_clients = 0
 def handle_connect():
     global connected_clients
     connected_clients += 1
-    # print(f"Client connected: {request.remote_addr} (Total: {connected_clients})")
-    # ログを静かにし、接続数だけを1行で出す（または全く出さない）
-    # consoleを汚さないように、接続時は「+」1文字出す程度にするのも手です
     print(f" [+] Connected: {request.remote_addr} | Total: {connected_clients}")
+    # 全員に現在の人数を通知
+    socketio.emit('server_status', {'clients': connected_clients})
 
 @socketio.on('disconnect')
 def handle_disconnect():
     global connected_clients
     connected_clients = max(0, connected_clients - 1)
     print(f" [-] Disconnected | Total: {connected_clients}")
+    # 全員に現在の人数を通知
+    socketio.emit('server_status', {'clients': connected_clients})
 
 # ==========================================
 # 汎用リレー: モジュールが送信したコマンドを全クライアントに転送する

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - Video Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.3.10
+// @version      0.3.11
 // @description  Mouse Serverのリモコンからブラウザ上のビデオタグをJS操作で制御するブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*/*
@@ -51,19 +51,11 @@
         document.head.appendChild(script);
     }
 
-    // サーバーに「iPhoneいる？」と一瞬だけ聞く
-    async function checkServerStatus() {
-        try {
-            const res = await fetch(`${MOUSE_SERVER_URL}/api/status`);
-            if (!res.ok) return 0;
-            const data = await res.json();
-            return data.clients || 0;
-        } catch (e) {
-            return 0;
-        }
-    }
+    // trueにすると、iPhoneが繋がっていなくても常時接続します
+    const FORCE_CONNECTION = false;
 
-    async function manageConnection() {
+    // サーバーにステータスを聞くためのSocket接続管理
+    function manageConnection() {
         if (!document.hasFocus()) {
             if (socket) {
                 console.log('[🔵 Mouse Server Bridge] フォーカス消失のため切断');
@@ -73,54 +65,44 @@
             return;
         }
 
-        // フォーカスがある時だけ、iPhoneがいるか確認
-        const totalClients = await checkServerStatus();
-
-        // 自分が既に繋がっていれば1引く
-        const amIConnected = (socket && socket.connected);
-        const otherClients = totalClients - (amIConnected ? 1 : 0);
-
-        // iPhone（他の客）がいないなら、何もせず終了（完全沈黙）
-        if (otherClients <= 0) {
-            if (socket && socket.connected) {
-                console.log('[💤 Mouse Server Bridge] iPhone不在のため切断・沈黙');
-                socket.disconnect();
-                socket = null;
-            }
-            return;
-        }
-
-        // iPhoneがいるなら接続
-        if (socket && socket.connected) return;
+        // 既に接続済みなら何もしない
+        if (socket && (socket.connected || socket.connecting)) return;
 
         loadSocketLib(() => {
             if (socket) return;
-            // 念のため再チェック
-            checkServerStatus().then(count => {
-                if (count <= 0) return; // いなくなってたらやめる
 
-                console.log('[🔵 Mouse Server Bridge] iPhone検出→接続開始');
-                socket = io(MOUSE_SERVER_URL, {
-                    reconnection: true,
-                    transports: ['websocket'],
-                    secure: true
-                });
-
-                socket.on('relay', (data) => {
-                    if (!document.hasFocus()) return;
-                    if (data.type !== 'video_cmd') return;
-
-                    // 操作実行時にビデオを探す（接続時には必須としない）
-                    const v = findVideo();
-                    if (!v) return;
-
-                    console.log('[🎬 Mouse Server Bridge] 操作実行:', data.action);
-                    handleVideoCommand(v, data);
-                });
-
-                socket.on('connect', () => console.log('[✅ Mouse Server Bridge] 接続中'));
-                socket.on('disconnect', () => console.log('[❌ Mouse Server Bridge] 切断済'));
+            console.log('[🔵 Mouse Server Bridge] 接続試行...');
+            socket = io(MOUSE_SERVER_URL, {
+                reconnection: true,
+                transports: ['websocket'],
+                secure: true
             });
+
+            // サーバーから人数通知が来たら判断する
+            socket.on('server_status', (data) => {
+                const total = data.clients || 0;
+                // 他に誰もいない（自分一人）かつ、強制モードでないなら即切断して待機
+                if (total <= 1 && !FORCE_CONNECTION) {
+                    console.log('[💤 Mouse Server Bridge] リモコン不在のため沈黙します...');
+                    socket.disconnect();
+                    socket = null;
+                } else {
+                    console.log('[✅ Mouse Server Bridge] リモコン検出。接続を維持します');
+                }
+            });
+
+            socket.on('relay', (data) => {
+                if (!document.hasFocus()) return;
+                if (data.type !== 'video_cmd') return;
+                const v = findVideo();
+                if (!v) return;
+
+                console.log('[🎬 Mouse Server Bridge] 操作実行:', data.action);
+                handleVideoCommand(v, data);
+            });
+
+            socket.on('connect', () => console.log('[📡 Mouse Server Bridge] サーバー到達'));
+            socket.on('disconnect', () => console.log('[❌ Mouse Server Bridge] 切断済'));
         });
     }
 

@@ -75,6 +75,10 @@ def list_modules():
     files = [f for f in os.listdir(modules_dir) if f.endswith('.js')]
     return jsonify(files)
 
+@app.route('/api/status')
+def status():
+    return jsonify({'clients': connected_clients})
+
 @app.route('/')
 def index():
     return render_template('index.html')

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - Video Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.3.4
+// @version      0.3.5
 // @description  Mouse Serverのリモコンからブラウザ上のビデオタグをJS操作で制御するブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*/*
@@ -21,13 +21,9 @@
     const MOUSE_SERVER_URL = 'https://YOUR-PC.local:5000';
     // ==========================================
 
-    // ページ内にvideoタグが存在しない場合は何もしない（リソース消費ゼロ）
+    // ページ内にvideoタグが存在しない場合は何もしない
     function findVideo() {
-        const video = document.querySelector('video');
-        if (video) {
-            console.log('[🔵 Mouse Server Bridge] videoタグ発見:', video.src || video.currentSrc || '(ソース不明)');
-        }
-        return video;
+        return document.querySelector('video');
     }
 
     let socket = null;
@@ -124,6 +120,11 @@
     document.addEventListener('visibilitychange', manageConnection);
 
     const observer = new MutationObserver(() => {
+        // すでに接続済みかつビデオが見つかっているなら、余計なチェックはしない
+        if (socket && socket.connected && findVideo()) {
+            return;
+        }
+
         if (document.visibilityState === 'visible') {
             manageConnection();
         }

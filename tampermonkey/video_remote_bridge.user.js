@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - Video Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.3.11
+// @version      0.3.12
 // @description  Mouse Serverのリモコンからブラウザ上のビデオタグをJS操作で制御するブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*/*
@@ -13,7 +13,10 @@
 (function () {
     'use strict';
 
-    console.log('[🔵 Mouse Server Bridge] スクリプト起動');
+    // メインウィンドウ以外（iframe内など）では実行しない
+    if (window.self !== window.top) return;
+
+    console.log('[🔵 Mouse Server Bridge] スクリプト初期化');
 
     // ==========================================
     // 設定: Mouse ServerのURLを環境に合わせて変更してください
@@ -134,7 +137,7 @@
                         rfs.call(video).then(() => {
                             console.log('[✅ Mouse Server Bridge] 全画面ON');
                         }).catch((e) => {
-                            console.error('[❌ Mouse Server Bridge] 全画面失敗 (ブラウザ制限):', e.message);
+                            console.warn('[❌ Mouse Server Bridge] 全画面失敗 (ブラウザ制限):', e.message);
                             console.warn('[ℹ️] リモコン操作を受け付けるには、ページをどこでも良いので一度クリックしてください。');
                         });
                     }
@@ -150,9 +153,6 @@
     // 各種イベント監視
     window.addEventListener('focus', manageConnection);
     window.addEventListener('blur', manageConnection);
-
-    // MutationObserverは不要（ビデオを待たずにフォーカスだけで接続するため）
-    // const observer = new MutationObserver(...) 
 
     // 初回実行
     manageConnection();

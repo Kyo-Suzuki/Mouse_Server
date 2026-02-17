@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - Video Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.3.12
+// @version      0.3.13
 // @description  Mouse Serverのリモコンからブラウザ上のビデオタグをJS操作で制御するブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*/*
@@ -59,7 +59,11 @@
 
     // サーバーにステータスを聞くためのSocket接続管理
     function manageConnection() {
-        if (!document.hasFocus()) {
+        // 接続を維持する条件: 「フォーカスがある」または「全画面表示中」
+        const isFullscreen = !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
+        const shouldBeActive = document.hasFocus() || isFullscreen;
+
+        if (!shouldBeActive) {
             if (socket) {
                 console.log('[🔵 Mouse Server Bridge] フォーカス消失のため切断');
                 socket.disconnect();
@@ -68,7 +72,8 @@
             return;
         }
 
-        // 既に接続済みなら何もしない
+        // --- 接続が必要な場合 ---
+        // 既に接続済み、または接続試行中なら何もしない
         if (socket && (socket.connected || socket.connecting)) return;
 
         loadSocketLib(() => {
@@ -153,6 +158,8 @@
     // 各種イベント監視
     window.addEventListener('focus', manageConnection);
     window.addEventListener('blur', manageConnection);
+    window.addEventListener('fullscreenchange', manageConnection);
+    window.addEventListener('webkitfullscreenchange', manageConnection);
 
     // 初回実行
     manageConnection();

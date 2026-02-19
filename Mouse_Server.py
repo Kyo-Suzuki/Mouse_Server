@@ -7,6 +7,9 @@ import pyperclip
 from ctypes import wintypes
 import os
 import time
+import pythoncom
+import wmi
+import threading
 
 # ==========================================
 # 設定
@@ -66,6 +69,70 @@ def fast_move_relative(dx, dy):
     x = INPUT(INPUT_MOUSE, ii_)
     ctypes.windll.user32.SendInput(1, ctypes.pointer(x), ctypes.sizeof(x))
 
+import wmi
+import threading
+
+def get_monitor_count():
+    """WMI (root/wmi) を使用してモニター数を取得する"""
+    try:
+        # COMの初期化（スレッド内実行用）
+        pythoncom.CoInitialize()
+        c = wmi.WMI(namespace="root\\wmi")
+        return len(c.WmiMonitorDescriptorMethods())
+    except Exception as e:
+        print(f" [!] WMI Monitor check error: {e}")
+        return 1
+    finally:
+        pythoncom.CoUninitialize()
+
+def monitor_watcher_thread():
+    """モニターの抜き差しを監視するスレッド"""
+    # メインスレッドとは別のCOM初期化が必要
+    pythoncom.CoInitialize()
+    try:
+        c = wmi.WMI(namespace="root\\wmi")
+        # 作成イベント
+        creation_watcher = c.watch_for(
+            notification_type="Creation",
+            wmi_class="WmiMonitorDescriptorMethods"
+        )
+        # 削除イベント
+        deletion_watcher = c.watch_for(
+            notification_type="Deletion",
+            wmi_class="WmiMonitorDescriptorMethods"
+        )
+
+        print(" [+] Monitor watcher started (WMI event-driven)")
+
+        while True:
+            # どちらかのイベントを待つ
+            # 簡略化のため、変化があれば最新数を取得して通知
+            # (watch_forはブロックするので、実際にはポーリング風にフラグチェックするか
+            #  タイムアウト付きで待つのが望ましいが、ここではイベント契機で即通知)
+            try:
+                # タイムアウト付きで監視（1秒）
+                creation_watcher(timeout_ms=1000)
+            except wmi.x_wmi_timed_out:
+                try:
+                    deletion_watcher(timeout_ms=100)
+                except wmi.x_wmi_timed_out:
+                    continue
+            
+            # 変化があった場合
+            count = get_monitor_count()
+            print(f" [!] Monitor change detected. Current count: {count}")
+            socketio.emit('server_status', {
+                'clients': connected_clients,
+                'monitors': count
+            })
+    except Exception as e:
+        print(f" [!] Watcher thread error: {e}")
+    finally:
+        pythoncom.CoUninitialize()
+
+# スレッドを開始
+threading.Thread(target=monitor_watcher_thread, daemon=True).start()
+
 # モジュール一覧を返すAPI
 @app.route('/api/modules')
 def list_modules():
@@ -74,6 +141,14 @@ def list_modules():
         return jsonify([])
     files = [f for f in os.listdir(modules_dir) if f.endswith('.js')]
     return jsonify(files)
+
+@app.route('/api/status')
+def status():
+    """現在の接続数とモニター数を返す"""
+    return jsonify({
+        'clients': connected_clients,
+        'monitors': get_monitor_count()
+    })
 
 @app.route('/')
 def index():
@@ -179,16 +254,22 @@ def handle_connect():
     global connected_clients
     connected_clients += 1
     print(f" [+] Connected: {request.remote_addr} | Total: {connected_clients}")
-    # 全員に現在の人数を通知
-    socketio.emit('server_status', {'clients': connected_clients})
+    # 全員に現在の人数とモニター数を通知
+    socketio.emit('server_status', {
+        'clients': connected_clients,
+        'monitors': get_monitor_count()
+    })
 
 @socketio.on('disconnect')
 def handle_disconnect():
     global connected_clients
     connected_clients = max(0, connected_clients - 1)
     print(f" [-] Disconnected | Total: {connected_clients}")
-    # 全員に現在の人数を通知
-    socketio.emit('server_status', {'clients': connected_clients})
+    # 全員に現在の人数とモニター数を通知
+    socketio.emit('server_status', {
+        'clients': connected_clients,
+        'monitors': get_monitor_count()
+    })
 
 # ==========================================
 # 汎用リレー: モジュールが送信したコマンドを全クライアントに転送する

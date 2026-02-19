@@ -267,8 +267,8 @@
     </div>
 
     <div id="action-area">
-        <div class="action-btn" id="btn-pc-mode">💻 PCモード (拡張)</div>
-        <div class="action-btn" id="btn-tv-mode">📺 テレビモード (単独)</div>
+        <div class="action-btn" id="btn-pc-mode">💻 PCモード</div>
+        <div class="action-btn" id="btn-tv-mode">📺 テレビモード</div>
     </div>
 
     <div id="modules-viewport">
@@ -396,7 +396,9 @@
         }
 
         setupActionButton(btnPc, () => {
-            socket.emit('server_exec', { action: 'display_switch', mode: 'extend' });
+            if (currentMonitorMode) {
+                socket.emit('server_exec', { action: 'display_switch', mode: currentMonitorMode });
+            }
         });
 
         setupActionButton(btnTv, () => {
@@ -406,6 +408,41 @@
         socket.on('connect', () => statusInd.classList.add('connected'));
         socket.on('disconnect', () => statusInd.classList.remove('connected'));
 
+        // サーバーからのステータス通知（接続数・モニター数）を受け取る
+        socket.on('server_status', (data) => {
+            if (data.monitors !== undefined) {
+                updateMonitorDisplay(data.monitors);
+            }
+        });
+
+        let currentMonitorMode = null; // 'extend', 'internal', or null
+
+        function updateMonitorDisplay(count) {
+            const btnPc = document.getElementById('btn-pc-mode');
+            const btnTv = document.getElementById('btn-tv-mode');
+            if (!btnPc || !btnTv) return;
+
+            const isValid = (count === 2 || count === 3);
+
+            if (count === 3) {
+                btnPc.innerText = `💻 PCモード (拡張)`;
+                currentMonitorMode = 'extend';
+            } else if (count === 2) {
+                btnPc.innerText = `💻 PCモード (単独)`;
+                currentMonitorMode = 'internal';
+            } else {
+                btnPc.innerText = `💻 PCモード (無効)`;
+                currentMonitorMode = null;
+            }
+
+            // 両方のボタンの有効/無効を共通制御
+            [btnPc, btnTv].forEach(btn => {
+                btn.style.opacity = isValid ? '1' : '0.3';
+                btn.style.pointerEvents = isValid ? 'auto' : 'none';
+                btn.style.backgroundColor = isValid ? '#2c3e50' : '#1a1a1a';
+            });
+        }
+
         // ==========================================
         // モジュールシステム (Dynamic Loading)
         // ==========================================
@@ -413,6 +450,11 @@
 
         async function loadModules() {
             try {
+                // 初期ステータス（モニター数など）を取得
+                fetch('/api/status').then(res => res.json()).then(data => {
+                    if (data.monitors) updateMonitorDisplay(data.monitors);
+                }).catch(() => { });
+
                 const res = await fetch('/api/modules');
                 const files = await res.json();
 

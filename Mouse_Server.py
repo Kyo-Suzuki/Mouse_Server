@@ -119,11 +119,12 @@ def monitor_watcher_thread():
                     continue
             
             # 変化があった場合
-            count = get_monitor_count()
-            print(f" [!] Monitor change detected. Current count: {count}")
+            global cached_monitor_count
+            cached_monitor_count = get_monitor_count()
+            print(f" [!] Monitor change detected: {cached_monitor_count}")
             socketio.emit('server_status', {
                 'clients': connected_clients,
-                'monitors': count
+                'monitors': cached_monitor_count
             })
     except Exception as e:
         print(f" [!] Watcher thread error: {e}")
@@ -147,7 +148,7 @@ def status():
     """現在の接続数とモニター数を返す"""
     return jsonify({
         'clients': connected_clients,
-        'monitors': get_monitor_count()
+        'monitors': cached_monitor_count
     })
 
 @app.route('/')
@@ -246,29 +247,30 @@ def handle_key(data):
     except Exception as e:
         print(f"Key Error: {e}")
 
-# 接続中のクライアント数を管理
+# 接続中のクライアント数とモニター数を管理
 connected_clients = 0
+cached_monitor_count = get_monitor_count()
 
 @socketio.on('connect')
 def handle_connect():
     global connected_clients
     connected_clients += 1
-    print(f" [+] Connected: {request.remote_addr} | Total: {connected_clients}")
+    print(f" [+] Connected: {request.remote_addr} | Clients: {connected_clients}")
     # 全員に現在の人数とモニター数を通知
     socketio.emit('server_status', {
         'clients': connected_clients,
-        'monitors': get_monitor_count()
+        'monitors': cached_monitor_count
     })
 
 @socketio.on('disconnect')
 def handle_disconnect():
     global connected_clients
     connected_clients = max(0, connected_clients - 1)
-    print(f" [-] Disconnected | Total: {connected_clients}")
+    print(f" [-] Disconnected | Clients: {connected_clients}")
     # 全員に現在の人数とモニター数を通知
     socketio.emit('server_status', {
         'clients': connected_clients,
-        'monitors': get_monitor_count()
+        'monitors': cached_monitor_count
     })
 
 # ==========================================

@@ -1,0 +1,17 @@
+{
+    "name": "Mouse Server",
+    "short_name": "MouseServer",
+    "description": "High-Performance Remote Mouse Server",
+    "start_url": "/",
+    "display": "standalone",
+    "background_color": "#121212",
+    "theme_color": "#121212",
+    "icons": [
+        {
+            "src": "/static/icon.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any maskable"
+        }
+    ]
+}

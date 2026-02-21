@@ -545,8 +545,11 @@
         // ==========================================
         const viewport = document.getElementById('modules-viewport');
         window.MODULE_REGISTRY = window.MODULE_REGISTRY || [];
+        let isModulesLoading = false;
 
         async function loadModules() {
+            if (isModulesLoading) return;
+            isModulesLoading = true;
             try {
                 // 初期ステータス（モニター数など）を取得
                 fetch('/api/status').then(res => res.json()).then(data => {
@@ -576,12 +579,17 @@
                 renderModules();
             } catch (e) {
                 console.error('Failed to fetch module list:', e);
+            } finally {
+                isModulesLoading = false;
             }
         }
 
 
 
         function renderModules() {
+            // 重複描画を防ぐため、一旦空にする
+            viewport.innerHTML = '';
+
             window.MODULE_REGISTRY.sort((a, b) => (a.order || 99) - (b.order || 99));
 
             window.MODULE_REGISTRY.forEach(mod => {

@@ -494,10 +494,7 @@
         socket.on('connect', () => {
             statusInd.classList.add('connected');
             offlineOverlay.classList.add('hidden'); // 接続確立でオーバーレイを隠す
-            // モジュールがまだロードされていなければロードする
-            if (window.MODULE_REGISTRY && window.MODULE_REGISTRY.length === 0) {
-                if (typeof loadModules === 'function') loadModules();
-            }
+            if (typeof loadModules === 'function') loadModules();
         });
 
         socket.on('disconnect', () => {

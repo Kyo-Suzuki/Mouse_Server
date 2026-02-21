@@ -256,10 +256,91 @@
             background-color: #0f0;
             box-shadow: 0 0 5px #0f0;
         }
+
+        /* --- オフライン・オーバーレイ表示 --- */
+        #offline-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+            background-color: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(5px);
+            -webkit-backdrop-filter: blur(5px);
+            /* デフォルトは表示（サーバー接続後に消す） */
+            opacity: 1;
+            transition: opacity 0.3s ease;
+        }
+
+        #offline-overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .offline-box {
+            background: #2a2a2a;
+            padding: 30px 40px;
+            border-radius: 16px;
+            border: 1px solid #444;
+            text-align: center;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);
+        }
+
+        .offline-icon {
+            font-size: 48px;
+            margin-bottom: 15px;
+        }
+
+        .offline-title {
+            font-size: 1.4rem;
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #ff4444;
+        }
+
+        .offline-message {
+            font-size: 1rem;
+            color: #ccc;
+            margin-bottom: 20px;
+            line-height: 1.5;
+        }
+
+        .spinner {
+            width: 30px;
+            height: 30px;
+            border: 3px solid rgba(255, 255, 255, 0.1);
+            border-radius: 50%;
+            border-top-color: #007aff;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
     </style>
 </head>
 
 <body>
+    <!-- ================= オフライン時専用UI ここから ================= -->
+    <!-- 初期状態では常に表示しておく（キャッシュから起動した瞬間に見せるため） -->
+    <div id="offline-overlay">
+        <div class="offline-box">
+            <div class="offline-icon">📡</div>
+            <div class="offline-title">サーバーを探しています</div>
+            <div class="offline-message">PC側でMouse Serverを起動してください。<br>自動的に接続します...</div>
+            <div class="spinner"></div>
+        </div>
+    </div>
+    <!-- ================= オフライン時専用UI ここまで ================= -->
+
     <div id="status" class="status"></div>
     <div id="trackpad">
         TRACKPAD
@@ -408,8 +489,21 @@
             socket.emit('server_exec', { action: 'display_switch', mode: 'external' });
         });
 
-        socket.on('connect', () => statusInd.classList.add('connected'));
-        socket.on('disconnect', () => statusInd.classList.remove('connected'));
+        const offlineOverlay = document.getElementById('offline-overlay');
+
+        socket.on('connect', () => {
+            statusInd.classList.add('connected');
+            offlineOverlay.classList.add('hidden'); // 接続確立でオーバーレイを隠す
+            // モジュールがまだロードされていなければロードする
+            if (window.MODULE_REGISTRY && window.MODULE_REGISTRY.length === 0) {
+                if (typeof loadModules === 'function') loadModules();
+            }
+        });
+
+        socket.on('disconnect', () => {
+            statusInd.classList.remove('connected');
+            offlineOverlay.classList.remove('hidden'); // 切断されたら即座にオーバーレイを表示
+        });
 
         // サーバーからのステータス通知（接続数・モニター数）を受け取る
         socket.on('server_status', (data) => {
@@ -450,15 +544,17 @@
         // モジュールシステム (Dynamic Loading)
         // ==========================================
         const viewport = document.getElementById('modules-viewport');
+        window.MODULE_REGISTRY = window.MODULE_REGISTRY || [];
 
         async function loadModules() {
             try {
                 // 初期ステータス（モニター数など）を取得
                 fetch('/api/status').then(res => res.json()).then(data => {
-                    if (data.monitors) updateMonitorDisplay(data.monitors);
+                    if (data.monitors !== undefined) updateMonitorDisplay(data.monitors);
                 }).catch(() => { });
 
                 const res = await fetch('/api/modules');
+                if (!res.ok) throw new Error('API/modules failed');
                 const files = await res.json();
 
                 window.MODULE_REGISTRY = [];
@@ -896,6 +992,13 @@
             ripple.style.backgroundColor = color;
             trackpad.appendChild(ripple);
             setTimeout(() => ripple.remove(), 400);
+        }
+
+        // PWAのApp Shell用 Service Worker登録
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js');
+            });
         }
     </script>
 </body>

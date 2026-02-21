@@ -151,6 +151,18 @@ def status():
         'monitors': cached_monitor_count
     })
 
+@app.route('/sw.js')
+def serve_sw():
+    response = make_response(send_from_directory('static', 'sw.js', mimetype='application/javascript'))
+    # Service Worker自体のブラウザキャッシュ残りを防ぐ
+    response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    return response
+
+@app.route('/manifest.json')
+def serve_manifest():
+    response = make_response(send_from_directory('static', 'manifest.json', mimetype='application/json'))
+    return response
+
 @app.route('/')
 def index():
     return render_template('index.html')

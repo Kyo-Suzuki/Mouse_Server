@@ -1,0 +1,363 @@
+/**
+ * Mouse Server - Main Logic
+ * Socket.io接続、トラックパッド操作、基本UI制御
+ */
+
+const trackpad = document.getElementById('trackpad');
+const touchDot = document.getElementById('touch-dot');
+const scrollZone = document.getElementById('scroll-zone');
+const statusInd = document.getElementById('status');
+const textInput = document.getElementById('text-input');
+const offlineOverlay = document.getElementById('offline-overlay');
+
+// 感度調整用定数は index.html 側でグローバルに定義されている前提
+
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+        socket.disconnect();
+    } else {
+        socket.connect();
+    }
+});
+
+// ボタンにtouchend式の操作を適用（スワイプキャンセル可能）
+function setupActionButton(btn, action) {
+    let touchStarted = false;
+    let touchInside = false;
+    let startX = 0, startY = 0;
+
+    btn.addEventListener('touchstart', (e) => {
+        touchStarted = true;
+        touchInside = true;
+        const t = e.touches[0];
+        startX = t.clientX;
+        startY = t.clientY;
+        btn.style.backgroundColor = '#007aff';
+    });
+
+    btn.addEventListener('touchmove', (e) => {
+        if (!touchStarted) return;
+        const t = e.touches[0];
+        const dx = Math.abs(t.clientX - startX);
+        const dy = Math.abs(t.clientY - startY);
+        if (dx > 10 || dy > 10) {
+            touchInside = false;
+            btn.style.backgroundColor = '';
+            return;
+        }
+        const rect = btn.getBoundingClientRect();
+        const inside = (
+            t.clientX >= rect.left && t.clientX <= rect.right &&
+            t.clientY >= rect.top && t.clientY <= rect.bottom
+        );
+        if (inside !== touchInside) {
+            touchInside = inside;
+            btn.style.backgroundColor = inside ? '#007aff' : '';
+        }
+    });
+
+    btn.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        if (touchStarted && touchInside) action();
+        touchStarted = false;
+        touchInside = false;
+        btn.style.backgroundColor = '';
+    });
+
+    btn.addEventListener('touchcancel', () => {
+        touchStarted = false;
+        touchInside = false;
+        btn.style.backgroundColor = '';
+    });
+}
+
+// 汎用: ディスプレイ切替ボタン
+const btnPc = document.getElementById('btn-pc-mode');
+const btnTv = document.getElementById('btn-tv-mode');
+
+if (btnPc) {
+    setupActionButton(btnPc, () => {
+        if (window.currentMonitorMode) {
+            socket.emit('server_exec', { action: 'display_switch', mode: window.currentMonitorMode });
+        }
+    });
+}
+if (btnTv) {
+    setupActionButton(btnTv, () => {
+        socket.emit('server_exec', { action: 'display_switch', mode: 'external' });
+    });
+}
+
+socket.on('connect', () => {
+    statusInd.classList.add('connected');
+    offlineOverlay.classList.add('hidden');
+    if (typeof loadModules === 'function') loadModules(true);
+});
+
+socket.on('disconnect', () => {
+    statusInd.classList.remove('connected');
+    offlineOverlay.classList.remove('hidden');
+});
+
+socket.on('server_status', (data) => {
+    if (data.monitors !== undefined) {
+        updateMonitorDisplay(data.monitors);
+    }
+});
+
+window.currentMonitorMode = null;
+function updateMonitorDisplay(count) {
+    if (!btnPc || !btnTv) return;
+    const isValid = (count === 2 || count === 3);
+
+    if (count === 3) {
+        btnPc.innerText = `💻 PCモード (拡張)`;
+        window.currentMonitorMode = 'extend';
+    } else if (count === 2) {
+        btnPc.innerText = `💻 PCモード (単独)`;
+        window.currentMonitorMode = 'internal';
+    } else {
+        btnPc.innerText = `💻 PCモード (無効)`;
+        window.currentMonitorMode = null;
+    }
+
+    [btnPc, btnTv].forEach(btn => {
+        btn.style.opacity = isValid ? '1' : '0.3';
+        btn.style.pointerEvents = isValid ? 'auto' : 'none';
+        btn.style.backgroundColor = isValid ? '#2c3e50' : '#1a1a1a';
+    });
+}
+
+// ビューポートスクロール監視
+let isScrolling;
+const vp = document.getElementById('modules-viewport');
+if (vp) {
+    vp.addEventListener('scroll', () => {
+        window.clearTimeout(isScrolling);
+        isScrolling = setTimeout(() => {
+            const scrollPos = vp.scrollLeft / vp.clientWidth;
+            if (Math.abs(scrollPos - Math.round(scrollPos)) < 0.01) {
+                if (typeof adjustHeight === 'function') adjustHeight();
+            }
+        }, 150);
+    });
+}
+window.addEventListener('resize', () => {
+    if (typeof adjustHeight === 'function') adjustHeight();
+});
+
+// --- トラックパッド操作ロジック ---
+let lastX = 0, lastY = 0;
+let isTouching = false;
+let isScrollMode = false;
+let touchStartTime = 0;
+let startX = 0, startY = 0;
+let maxFingers = 0;
+let pendingDx = 0, pendingDy = 0;
+let pendingScrollY = 0;
+let scrollOffset = 0;
+let lastSecondaryY = 0;
+let velocityY = 0;
+let lastMoveTime = 0;
+let inertiaRaf = null;
+let longPressTimer = null;
+let isLongPress = false;
+let isDragging = false;
+
+function sendEvents() {
+    if (!isScrollMode && (pendingDx !== 0 || pendingDy !== 0)) {
+        socket.emit('move', { dx: Math.round(pendingDx), dy: Math.round(pendingDy) });
+        pendingDx = 0; pendingDy = 0;
+    }
+    if (pendingScrollY !== 0) {
+        socket.emit('scroll', { dy: Math.round(pendingScrollY) });
+        pendingScrollY = 0;
+    }
+    requestAnimationFrame(sendEvents);
+}
+requestAnimationFrame(sendEvents);
+
+function applyInertia() {
+    if (Math.abs(velocityY) > CONFIG.inertiaThreshold) {
+        pendingScrollY += velocityY;
+        scrollOffset += velocityY * CONFIG.visualScrollScale;
+        scrollZone.style.backgroundPosition = `0 ${scrollOffset}px`;
+        velocityY *= CONFIG.inertiaFriction;
+        inertiaRaf = requestAnimationFrame(applyInertia);
+    } else {
+        velocityY = 0; inertiaRaf = null;
+        scrollZone.classList.remove('scrolling');
+    }
+}
+
+trackpad.addEventListener('touchstart', (e) => {
+    if (e.cancelable) e.preventDefault();
+    if (inertiaRaf) { cancelAnimationFrame(inertiaRaf); inertiaRaf = null; }
+    velocityY = 0; pendingDx = 0; pendingDy = 0;
+    const currentFingers = e.touches.length;
+    maxFingers = Math.max(maxFingers, currentFingers);
+    const t = e.touches[0];
+    const rect = trackpad.getBoundingClientRect();
+    const relX = t.clientX - rect.left;
+    const relY = t.clientY - rect.top;
+
+    if (currentFingers === 1) {
+        lastX = t.clientX; lastY = t.clientY; startX = t.clientX; startY = t.clientY;
+        touchStartTime = Date.now(); lastMoveTime = Date.now(); isTouching = true;
+        isLongPress = false;
+        touchDot.style.background = 'rgba(255, 215, 0, 0.3)';
+        touchDot.style.boxShadow = '0 0 15px rgba(255, 215, 0, 0.4)';
+        longPressTimer = setTimeout(() => {
+            isLongPress = true;
+            touchDot.style.background = 'rgba(255, 50, 50, 0.6)';
+            touchDot.style.boxShadow = '0 0 25px rgba(255, 50, 50, 0.8)';
+        }, CONFIG.rightClickThreshold);
+
+        if (relX > rect.width - 70 && relY > rect.height * 0.66) {
+            isScrollMode = true; touchDot.style.display = 'none';
+            scrollZone.classList.add('scrolling');
+            clearTimeout(longPressTimer);
+        } else {
+            isScrollMode = false; touchDot.style.display = 'block';
+            touchDot.style.left = relX + 'px'; touchDot.style.top = relY + 'px';
+        }
+    }
+    if (e.touches.length >= 2) lastSecondaryY = e.touches[1].clientY;
+}, { passive: false });
+
+trackpad.addEventListener('touchmove', (e) => {
+    if (e.cancelable) e.preventDefault();
+    if (!isTouching) return;
+    const now = Date.now();
+    const dt = now - lastMoveTime;
+    lastMoveTime = now;
+    const currentFingers = e.touches.length;
+    maxFingers = Math.max(maxFingers, currentFingers);
+    const t = e.touches[0];
+    const rect = trackpad.getBoundingClientRect();
+    const relX = t.clientX - rect.left;
+    const relY = t.clientY - rect.top;
+    const currX = t.clientX; const currY = t.clientY;
+    let dx = currX - lastX; let dy = currY - lastY;
+
+    if (isScrollMode) {
+        const absDy = Math.abs(dy);
+        if (absDy > 0.1) {
+            let multiplier = CONFIG.scrollBase + (absDy * CONFIG.scrollAccel);
+            if (multiplier > CONFIG.scrollMax) multiplier = CONFIG.scrollMax;
+            const finalDy = dy * multiplier;
+            pendingScrollY += finalDy;
+            if (dt > 0) velocityY = finalDy;
+            scrollOffset += finalDy * CONFIG.visualScrollScale;
+            scrollZone.style.backgroundPosition = `0 ${scrollOffset}px`;
+        }
+    } else {
+        touchDot.style.left = relX + 'px'; touchDot.style.top = relY + 'px';
+        const distFromStart = Math.sqrt(Math.pow(t.clientX - startX, 2) + Math.pow(t.clientY - startY, 2));
+        if (!isLongPress && distFromStart > 15) clearTimeout(longPressTimer);
+        if (isLongPress && !isDragging && (dx !== 0 || dy !== 0)) {
+            isDragging = true;
+            socket.emit('mouse_down', { button: 'left' });
+            dx = 0; dy = 0;
+        }
+        if (currentFingers === 1) {
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            let multiplier = CONFIG.mouseBase + (dist * CONFIG.mouseAccel);
+            if (multiplier > CONFIG.mouseMax) multiplier = CONFIG.mouseMax;
+            pendingDx += dx * multiplier; pendingDy += dy * multiplier;
+        }
+    }
+
+    if (e.touches.length >= 2) {
+        const t2 = e.touches[1];
+        const rect2 = trackpad.getBoundingClientRect();
+        const relX2 = t2.clientX - rect2.left;
+        const relY2 = t2.clientY - rect2.top;
+        if (relX2 > rect2.width - 70 && relY2 > rect2.height * 0.66) {
+            const currY2 = t2.clientY;
+            const dy2 = currY2 - lastSecondaryY;
+            const absDy2 = Math.abs(dy2);
+            if (absDy2 > 0.1) {
+                let multiplier = CONFIG.scrollBase + (absDy2 * CONFIG.scrollAccel);
+                if (multiplier > CONFIG.scrollMax) multiplier = CONFIG.scrollMax;
+                const finalDy2 = dy2 * multiplier;
+                pendingScrollY += finalDy2; velocityY = finalDy2;
+                scrollOffset += finalDy2 * CONFIG.visualScrollScale;
+                scrollZone.style.backgroundPosition = `0 ${scrollOffset}px`;
+                scrollZone.classList.add('scrolling');
+            }
+            lastSecondaryY = currY2;
+        }
+    }
+    lastX = currX; lastY = currY;
+}, { passive: false });
+
+let lastTapTime = 0, lastTapX = 0, lastTapY = 0;
+trackpad.addEventListener('touchend', (e) => {
+    if (e.cancelable) e.preventDefault();
+    const now = Date.now();
+    const touchDuration = now - touchStartTime;
+    const t = e.changedTouches[0];
+    const rect = trackpad.getBoundingClientRect();
+    const currentRelX = t.clientX - rect.left;
+    const currentRelY = t.clientY - rect.top;
+    const dist = Math.sqrt(Math.pow(t.clientX - startX, 2) + Math.pow(t.clientY - startY, 2));
+    const timeSinceLastMove = now - lastMoveTime;
+
+    if (timeSinceLastMove < 100 && Math.abs(velocityY) > CONFIG.inertiaThreshold) {
+        if (inertiaRaf) cancelAnimationFrame(inertiaRaf);
+        inertiaRaf = requestAnimationFrame(applyInertia);
+    } else {
+        if (!isDragging && e.touches.length === 0) {
+            velocityY = 0; scrollZone.classList.remove('scrolling');
+        }
+    }
+
+    if (e.touches.length === 0) {
+        if (isDragging) {
+            socket.emit('mouse_up', { button: 'left' });
+            isDragging = false;
+        } else if (touchDuration < 300 && dist < 20) {
+            const tapDist = Math.sqrt(Math.pow(currentRelX - lastTapX, 2) + Math.pow(currentRelY - lastTapY, 2));
+            if ((now - lastTapTime) < 300 && tapDist < 35) {
+                socket.emit('click', { button: 'left', double: true });
+                createRipple(currentRelX, currentRelY, 'rgba(255, 255, 255, 0.9)');
+                lastTapTime = 0;
+            } else {
+                socket.emit('click', { button: 'left', double: false });
+                createRipple(currentRelX, currentRelY);
+                lastTapTime = now; lastTapX = currentRelX; lastTapY = currentRelY;
+            }
+        } else if (isLongPress && dist < 25) {
+            socket.emit('click', { button: 'right', double: false });
+            createRipple(currentRelX, currentRelY, 'rgba(255, 50, 50, 0.8)');
+        }
+        clearTimeout(longPressTimer); isLongPress = false; isTouching = false;
+        isScrollMode = false; maxFingers = 0; pendingDx = 0; pendingDy = 0;
+        touchDot.style.display = 'none';
+    }
+});
+
+textInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && textInput.value) {
+        socket.emit('text', { text: textInput.value });
+        textInput.value = '';
+    }
+});
+
+function createRipple(x, y, color = 'rgba(255, 255, 255, 0.8)') {
+    const ripple = document.createElement('div');
+    ripple.className = 'ripple';
+    ripple.style.left = x + 'px'; ripple.style.top = y + 'px';
+    ripple.style.backgroundColor = color;
+    trackpad.appendChild(ripple);
+    setTimeout(() => ripple.remove(), 400);
+}
+
+// 初期ロード実行
+if (typeof loadModules === 'function') loadModules();
+
+// PWA Service Worker
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js'); });
+}

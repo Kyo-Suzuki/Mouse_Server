@@ -1,9 +1,11 @@
-const CACHE_NAME = 'mouse-server-appshell-v2';
+const CACHE_NAME = 'mouse-server-appshell-v3';
 
 // 起動に絶対必要なファイル（App Shell層）
 const CORE_ASSETS = [
     '/',
-    '/manifest.json',
+    '/static/manifest.json',
+    '/static/js/main.js',
+    '/static/js/modules-engine.js',
     'https://cdn.socket.io/4.7.2/socket.io.min.js'
 ];
 

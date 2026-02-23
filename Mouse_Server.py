@@ -11,10 +11,20 @@ import pythoncom
 import wmi
 import threading
 
+import json
+
 # ==========================================
 # 設定
 # ==========================================
-VERSION = "0.7.14"
+# バージョン情報を外部JSONから読み込み
+def load_version():
+    try:
+        with open('version.json', 'r') as f:
+            return json.load(f).get('version', '0.0.0')
+    except Exception:
+        return "0.0.0"
+
+VERSION = load_version()
 PORT = 5000  # ポート番号が衝突する場合はここを変更してください
 SCROLL_MULTIPLIER = 3  # スクロール係数 (大きいほど速い)
 SCROLL_CLAMP_MAX = 60  # 1回のスクロールの最大量 (安全装置)

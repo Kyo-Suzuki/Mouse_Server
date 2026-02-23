@@ -4,7 +4,7 @@
     window.MODULE_REGISTRY.push({
         name: "nav",
         order: 30,
-        height: "140px", // 3段分
+        height: "200px",
         style: {
             gridTemplateAreas: `
                 ".    up   .    pgup"

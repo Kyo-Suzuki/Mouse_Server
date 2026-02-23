@@ -4,7 +4,7 @@
     window.MODULE_REGISTRY.push({
         name: "fkeys",
         order: 10, // 左端に配置
-        height: "185px", // 明示的な高さ指定（ボタン4段分 + 隙間）
+        height: "200px", // 明示的な高さ指定
         style: {
             gridTemplateColumns: "repeat(4, 1fr)",
             gridTemplateRows: "repeat(4, 45px)"

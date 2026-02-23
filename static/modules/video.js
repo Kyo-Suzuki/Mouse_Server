@@ -4,7 +4,7 @@
     window.MODULE_REGISTRY.push({
         name: "video",
         order: 20,
-        height: "105px", // 2段分
+        height: "200px",
         style: {
             gridTemplateColumns: "repeat(4, 1fr)",
             gridTemplateRows: "repeat(2, 50px)"

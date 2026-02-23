@@ -166,6 +166,8 @@
         /* Center: Modules Viewport (Horizontal Snap) */
         #modules-viewport {
             display: flex;
+            align-items: flex-start;
+            /* 上端固定。高さ変化中に中身が上下に動くのを防止 */
             overflow-x: auto;
             overflow-y: hidden;
             /* 縦方向の動きを禁止 */
@@ -181,9 +183,8 @@
             border-bottom: 1px solid var(--border-color);
             transition: height 0.3s ease;
             min-height: 60px;
-            /* 微動防止: GPU加速とレイアウト固定 */
-            backface-visibility: hidden;
-            will-change: height;
+            overflow-anchor: none;
+            /* レイアウト変化時の自動スクロール調整をOFF */
         }
 
         /* Hide scrollbar */
@@ -224,8 +225,6 @@
             gap: 5px;
             justify-items: center;
             align-items: center;
-            /* 高さ変化中のブレを抑制 */
-            backface-visibility: hidden;
         }
 
         /* Module-specific button styles */

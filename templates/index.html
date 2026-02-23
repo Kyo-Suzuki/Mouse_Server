@@ -166,25 +166,17 @@
         /* Center: Modules Viewport (Horizontal Snap) */
         #modules-viewport {
             display: flex;
-            align-items: flex-start;
-            /* 上端固定。高さ変化中に中身が上下に動くのを防止 */
             overflow-x: auto;
             overflow-y: hidden;
-            /* 縦方向の動きを禁止 */
             scroll-snap-type: x mandatory;
-            scroll-behavior: smooth;
             -webkit-overflow-scrolling: touch;
             touch-action: pan-x;
-            /* 横スクロールのみ許可 */
             overscroll-behavior-y: none;
-            /* 縦方向のバウンスを禁止 */
             width: 100%;
             background-color: #222;
             border-bottom: 1px solid var(--border-color);
             transition: height 0.3s ease;
             min-height: 60px;
-            overflow-anchor: none;
-            /* レイアウト変化時の自動スクロール調整をOFF */
         }
 
         /* Hide scrollbar */
@@ -216,8 +208,6 @@
         .module-slide {
             flex: 0 0 100%;
             width: 100%;
-            min-width: 100%;
-            max-width: 100%;
             scroll-snap-align: start;
             padding: 8px;
             box-sizing: border-box;
@@ -815,8 +805,12 @@
         viewport.addEventListener('scroll', () => {
             window.clearTimeout(isScrolling);
             isScrolling = setTimeout(() => {
-                adjustHeight();
-            }, 66);
+                // スナップが完了した（scrollLeftがclientWidthの倍数に近い）時だけ高さを変える
+                const scrollPos = viewport.scrollLeft / viewport.clientWidth;
+                if (Math.abs(scrollPos - Math.round(scrollPos)) < 0.01) {
+                    adjustHeight();
+                }
+            }, 150); // 少し長めに待ってから判定
         });
 
         window.addEventListener('resize', adjustHeight);

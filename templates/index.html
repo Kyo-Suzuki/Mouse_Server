@@ -167,9 +167,15 @@
         #modules-viewport {
             display: flex;
             overflow-x: auto;
+            overflow-y: hidden;
+            /* 縦方向の動きを禁止 */
             scroll-snap-type: x mandatory;
             scroll-behavior: smooth;
             -webkit-overflow-scrolling: touch;
+            touch-action: pan-x;
+            /* 横スクロールのみ許可 */
+            overscroll-behavior-y: none;
+            /* 縦方向のバウンスを禁止 */
             width: 100%;
             background-color: #222;
             border-bottom: 1px solid var(--border-color);

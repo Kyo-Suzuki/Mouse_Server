@@ -28,6 +28,9 @@ async function loadModules(fromConnect = false) {
                 if (statusRes && statusRes.ok) {
                     const data = await statusRes.json();
                     if (data.version && data.version !== CLIENT_VERSION) {
+                        const vEl = document.getElementById('version-val');
+                        if (vEl) vEl.innerText = data.version;
+
                         console.log('Version mismatch, updating Service Worker...');
                         if ('serviceWorker' in navigator) {
                             const reg = await navigator.serviceWorker.getRegistration();

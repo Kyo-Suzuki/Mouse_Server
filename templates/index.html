@@ -367,7 +367,7 @@
     <!-- バージョン表示を左上に独立させ、オーバーレイ（z-index: 2000）より上に配置 -->
     <div id="version-display"
         style="position: absolute; top: 10px; left: 15px; font-size: 11px; color: var(--accent-color); z-index: 2100; opacity: 0.7;">
-        v{{ version }}</div>
+        v<span id="version-val">{{ version }}</span></div>
 
     <div id="trackpad">
         TRACKPAD

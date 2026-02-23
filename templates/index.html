@@ -181,6 +181,9 @@
             border-bottom: 1px solid var(--border-color);
             transition: height 0.3s ease;
             min-height: 60px;
+            /* 微動防止: GPU加速とレイアウト固定 */
+            backface-visibility: hidden;
+            will-change: height;
         }
 
         /* Hide scrollbar */
@@ -212,6 +215,8 @@
         .module-slide {
             flex: 0 0 100%;
             width: 100%;
+            min-width: 100%;
+            max-width: 100%;
             scroll-snap-align: start;
             padding: 8px;
             box-sizing: border-box;
@@ -219,6 +224,8 @@
             gap: 5px;
             justify-items: center;
             align-items: center;
+            /* 高さ変化中のブレを抑制 */
+            backface-visibility: hidden;
         }
 
         /* Module-specific button styles */

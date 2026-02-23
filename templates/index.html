@@ -188,6 +188,27 @@
             display: none;
         }
 
+        /* モジュールロード中スピナー */
+        #modules-loading {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            color: #777;
+            font-size: 12px;
+            padding: 20px 0;
+        }
+
+        #modules-loading .mod-spinner {
+            width: 18px;
+            height: 18px;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            border-radius: 50%;
+            border-top-color: var(--accent-color);
+            animation: spin 0.8s linear infinite;
+        }
+
         .module-slide {
             flex: 0 0 100%;
             width: 100%;
@@ -572,6 +593,10 @@
         async function loadModules(fromConnect = false) {
             if (isModulesLoading) return;
             isModulesLoading = true;
+
+            // ロード中スピナーを表示
+            viewport.innerHTML = '<div id="modules-loading"><div class="mod-spinner"></div><span>読み込み中...</span></div>';
+
             try {
                 if (fromConnect) {
                     // --- 再接続時: バージョンチェックを最優先 ---
@@ -617,6 +642,7 @@
                 renderModules();
             } catch (e) {
                 console.error('Failed to load modules:', e);
+                viewport.innerHTML = ''; // エラー時もスピナーを消す
             } finally {
                 isModulesLoading = false; // 必ずフラグを解放
             }

@@ -36,7 +36,8 @@ async function loadModules(fromConnect = false) {
                             const reg = await navigator.serviceWorker.getRegistration();
                             if (reg) await reg.update();
                         }
-                        location.reload(true);
+                        // ここで待たないと、古いキャッシュがリロードで返ってきてしまう
+                        setTimeout(() => location.reload(true), 800);
                         return;
                     }
                     if (data.monitors !== undefined) updateMonitorDisplay(data.monitors);

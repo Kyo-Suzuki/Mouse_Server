@@ -14,6 +14,7 @@ import threading
 # ==========================================
 # 設定
 # ==========================================
+VERSION = "0.7.2"
 PORT = 5000  # ポート番号が衝突する場合はここを変更してください
 SCROLL_MULTIPLIER = 3  # スクロール係数 (大きいほど速い)
 SCROLL_CLAMP_MAX = 60  # 1回のスクロールの最大量 (安全装置)
@@ -148,7 +149,8 @@ def status():
     """現在の接続数とモニター数を返す"""
     return jsonify({
         'clients': connected_clients,
-        'monitors': cached_monitor_count
+        'monitors': cached_monitor_count,
+        'version': VERSION
     })
 
 @app.route('/sw.js')
@@ -165,7 +167,7 @@ def serve_manifest():
 
 @app.route('/')
 def index():
-    return render_template('index.html')
+    return render_template('index.html', version=VERSION)
 
 @socketio.on('move')
 def handle_move(data):
@@ -343,6 +345,7 @@ if __name__ == '__main__':
  ╚═╝     ╚═╝ ╚═════╝  ╚═════╝ ╚══════╝╚══════╝    ╚══════╝╚══════╝╚═╝  ╚═╝  ╚═══╝  ╚══════╝╚═╝  ╚═╝""")
     print("\033[96m                  >> HIGH-PERFORMANCE PWA MOUSE SERVER <<\033[0m")
     print("\033[96m" + "="*70)
+    print(f"\033[93m  【バージョン】    \033[97mv{VERSION}")
     print(f"\033[93m  【サーバー状態】  \033[92mオンライン (超低遅延モード)")
     print(f"\033[93m  【PCホスト名】    \033[97m{hostname}.local")
     print(f"\033[93m  【ローカルIP】    \033[97m{local_ip}")

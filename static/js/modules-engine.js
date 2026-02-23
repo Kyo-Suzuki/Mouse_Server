@@ -28,6 +28,11 @@ async function loadModules(fromConnect = false) {
                 if (statusRes && statusRes.ok) {
                     const data = await statusRes.json();
                     if (data.version && data.version !== CLIENT_VERSION) {
+                        console.log('Version mismatch, updating Service Worker...');
+                        if ('serviceWorker' in navigator) {
+                            const reg = await navigator.serviceWorker.getRegistration();
+                            if (reg) await reg.update();
+                        }
                         location.reload(true);
                         return;
                     }
@@ -44,6 +49,11 @@ async function loadModules(fromConnect = false) {
             if (statusRes && statusRes.ok) {
                 const data = await statusRes.json();
                 if (data.version && data.version !== CLIENT_VERSION) {
+                    console.log('Version mismatch, updating Service Worker...');
+                    if ('serviceWorker' in navigator) {
+                        const reg = await navigator.serviceWorker.getRegistration();
+                        if (reg) await reg.update();
+                    }
                     location.reload(true);
                     return;
                 }

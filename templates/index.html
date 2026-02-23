@@ -589,8 +589,15 @@
 
             window.MODULE_REGISTRY.sort((a, b) => (a.order || 99) - (b.order || 99));
 
+            // モジュール用APIオブジェクトの作成
+            const api = {
+                socket: socket,
+                createButton: (label, onClick, style) => createButton(label, onClick, style)
+                // 将来的にここへSlider等を追加可能
+            };
+
             window.MODULE_REGISTRY.forEach(mod => {
-                // 各モジュール独自の初期化処理（Socket受信など）があれば実行
+                // 各モジュール独自の初期化処理
                 if (typeof mod.init === 'function') {
                     mod.init(socket);
                 }
@@ -600,10 +607,17 @@
                 if (mod.style) Object.assign(slide.style, mod.style);
                 if (mod.className) slide.classList.add(mod.className);
 
-                const content = mod.render(createButton);
+                // モジュール側に高さ指定があれば適用
+                if (mod.height) {
+                    slide.style.height = mod.height;
+                }
+
+                // apiオブジェクトを渡してレンダリング
+                const content = mod.render(api);
+
                 if (Array.isArray(content)) {
                     content.forEach(el => slide.appendChild(el));
-                } else {
+                } else if (content instanceof HTMLElement) {
                     slide.appendChild(content);
                 }
                 viewport.appendChild(slide);
@@ -693,9 +707,14 @@
         function adjustHeight() {
             const index = Math.round(viewport.scrollLeft / viewport.clientWidth);
             const slides = viewport.getElementsByClassName('module-slide');
-            if (slides[index]) {
-                const height = slides[index].scrollHeight;
-                viewport.style.height = `${height}px`;
+            const targetSlide = slides[index];
+            if (targetSlide) {
+                // registryから対応するモジュール定義を探す
+                const modName = targetSlide.getAttribute('data-module-name'); // 将来用
+
+                // 明示的な高さ指定があるか、無ければ実測
+                const height = targetSlide.style.height || `${targetSlide.scrollHeight}px`;
+                viewport.style.height = height;
             }
         }
 

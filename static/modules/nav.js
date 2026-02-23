@@ -4,6 +4,7 @@
     window.MODULE_REGISTRY.push({
         name: "nav",
         order: 30,
+        height: "140px", // 3段分
         style: {
             gridTemplateAreas: `
                 ".    up   .    pgup"
@@ -13,7 +14,7 @@
             gridTemplateColumns: "repeat(4, 1fr)",
             gridTemplateRows: "repeat(3, 45px)"
         },
-        render: (createButton) => {
+        render: (api) => {
             const config = [
                 { label: '⬆️', key: 'up', area: 'up' },
                 { label: 'PgUp', key: 'pageup', area: 'pgup' },
@@ -28,8 +29,8 @@
             ];
 
             return config.map(c => {
-                return createButton(c.label, () => {
-                    socket.emit('key', { key: c.key });
+                return api.createButton(c.label, () => {
+                    api.socket.emit('key', { key: c.key });
                 }, { gridArea: c.area });
             });
         }

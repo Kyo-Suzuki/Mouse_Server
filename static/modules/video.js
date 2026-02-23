@@ -4,6 +4,7 @@
     window.MODULE_REGISTRY.push({
         name: "video",
         order: 20,
+        height: "105px", // 2段分
         style: {
             gridTemplateColumns: "repeat(4, 1fr)",
             gridTemplateRows: "repeat(2, 50px)"
@@ -46,7 +47,7 @@
                 }
             });
         },
-        render: (createButton) => {
+        render: (api) => {
             // リモコン側: ボタンを押すとrelayイベントでコマンドを送信
             // サーバーが全クライアントに転送し、videoタグを持つクライアントが実行する
             const buttons = [
@@ -64,13 +65,13 @@
             ];
 
             return buttons.map(b => {
-                return createButton(b.label, () => {
+                return api.createButton(b.label, () => {
                     if (b.action === 'escape_key') {
                         // Escapeはキー送信（全画面解除等）
-                        socket.emit('key', { key: 'escape' });
+                        api.socket.emit('key', { key: 'escape' });
                     } else {
                         // videoタグ操作コマンドをリレー
-                        socket.emit('relay', { type: 'video_cmd', action: b.action });
+                        api.socket.emit('relay', { type: 'video_cmd', action: b.action });
                     }
                 });
             });

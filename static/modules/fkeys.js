@@ -4,11 +4,12 @@
     window.MODULE_REGISTRY.push({
         name: "fkeys",
         order: 10, // 左端に配置
+        height: "185px", // 明示的な高さ指定（ボタン4段分 + 隙間）
         style: {
             gridTemplateColumns: "repeat(4, 1fr)",
             gridTemplateRows: "repeat(4, 45px)"
         },
-        render: (createButton) => {
+        render: (api) => {
             const keys = [
                 { label: 'Esc', key: 'esc' },
                 { label: 'F1', key: 'f1' },
@@ -29,8 +30,8 @@
             ];
 
             return keys.map(k => {
-                return createButton(k.label, () => {
-                    socket.emit('key', { key: k.key });
+                return api.createButton(k.label, () => {
+                    api.socket.emit('key', { key: k.key });
                 });
             });
         }

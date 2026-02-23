@@ -615,13 +615,13 @@
                     return;
                 }
 
-                // モジュールが空の場合のみスピナーを表示
-                viewport.innerHTML = '<div id="modules-loading"><div class="mod-spinner"></div><span>読み込み中...</span></div>';
-
-                // モジュール一覧を取得してロード（タイムアウト付き）
+                // モジュール一覧を取得（フェッチ成功後にスピナーを出す）
                 const res = await fetchWithTimeout('/api/modules');
                 if (!res.ok) throw new Error('API/modules failed');
                 const files = await res.json();
+
+                // フェッチ成功が確認できた段階でスピナーを初めて表示
+                viewport.innerHTML = '<div id="modules-loading"><div class="mod-spinner"></div></div>';
 
                 window.MODULE_REGISTRY = [];
 
@@ -642,7 +642,7 @@
                 renderModules();
             } catch (e) {
                 console.error('Failed to load modules:', e);
-                viewport.innerHTML = ''; // エラー時もスピナーを消す
+                // フェッチ失敗時はスピナーは出ていないので何もしない
             } finally {
                 isModulesLoading = false; // 必ずフラグを解放
             }

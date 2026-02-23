@@ -594,9 +594,6 @@
             if (isModulesLoading) return;
             isModulesLoading = true;
 
-            // ロード中スピナーを表示
-            viewport.innerHTML = '<div id="modules-loading"><div class="mod-spinner"></div><span>読み込み中...</span></div>';
-
             try {
                 if (fromConnect) {
                     // --- 再接続時: バージョンチェックを最優先 ---
@@ -612,11 +609,14 @@
                     }
                 }
 
-                // モジュールが既にロード済みならスキップ（重複読み込み防止）
+                // モジュールが既にロード済みならスピナー不要・スキップ（重複読み込み防止）
                 if (window.MODULE_REGISTRY && window.MODULE_REGISTRY.length > 0) {
                     console.log("Modules already loaded. Skipping.");
                     return;
                 }
+
+                // モジュールが空の場合のみスピナーを表示
+                viewport.innerHTML = '<div id="modules-loading"><div class="mod-spinner"></div><span>読み込み中...</span></div>';
 
                 // モジュール一覧を取得してロード（タイムアウト付き）
                 const res = await fetchWithTimeout('/api/modules');

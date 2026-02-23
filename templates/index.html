@@ -377,6 +377,8 @@
         const socket = io({
             reconnection: true,
             reconnectionDelay: 1000,
+            reconnectionDelayMax: 1000, // 指数バックオフを防止し、常に1秒固定
+            randomizationFactor: 0,     // ランダムなゆらぎをゼロに
             reconnectionAttempts: Infinity,
             transports: ['websocket'],
             secure: true
@@ -506,7 +508,8 @@
         socket.on('connect', () => {
             statusInd.classList.add('connected');
             offlineOverlay.classList.add('hidden'); // 接続確立でオーバーレイを隠す
-            if (typeof loadModules === 'function') loadModules();
+            // 再接続時はバージョンチェックをしてからモジュールを確認
+            if (typeof loadModules === 'function') loadModules(true);
         });
 
         socket.on('disconnect', () => {
@@ -564,29 +567,33 @@
                 .finally(() => clearTimeout(timer));
         }
 
-        async function loadModules() {
+        // fromConnect=true のとき: バージョンチェックを先に行う（再接続時）
+        // fromConnect=false のとき: バージョンチェックをスキップしてモジュールを即座に読む（初回ロード時）
+        async function loadModules(fromConnect = false) {
             if (isModulesLoading) return;
             isModulesLoading = true;
             try {
-                // 1. バージョン・ステータスチェック（タイムアウト付きで確実に処理を返す）
-                const statusRes = await fetchWithTimeout('/api/status').catch(() => null);
-                if (statusRes && statusRes.ok) {
-                    const data = await statusRes.json();
-                    if (data.version && data.version !== CLIENT_VERSION) {
-                        console.log(`New version detected: ${data.version}. Updating...`);
-                        location.reload(true);
-                        return;
+                if (fromConnect) {
+                    // --- 再接続時: バージョンチェックを最優先 ---
+                    const statusRes = await fetchWithTimeout('/api/status').catch(() => null);
+                    if (statusRes && statusRes.ok) {
+                        const data = await statusRes.json();
+                        if (data.version && data.version !== CLIENT_VERSION) {
+                            console.log(`New version detected: ${data.version}. Updating...`);
+                            location.reload(true);
+                            return;
+                        }
+                        if (data.monitors !== undefined) updateMonitorDisplay(data.monitors);
                     }
-                    if (data.monitors !== undefined) updateMonitorDisplay(data.monitors);
                 }
 
-                // 2. モジュールが既にロード済みならスキップ（重複読み込み防止）
+                // モジュールが既にロード済みならスキップ（重複読み込み防止）
                 if (window.MODULE_REGISTRY && window.MODULE_REGISTRY.length > 0) {
                     console.log("Modules already loaded. Skipping.");
                     return;
                 }
 
-                // 3. モジュール一覧を取得してロード（タイムアウト付き）
+                // モジュール一覧を取得してロード（タイムアウト付き）
                 const res = await fetchWithTimeout('/api/modules');
                 if (!res.ok) throw new Error('API/modules failed');
                 const files = await res.json();

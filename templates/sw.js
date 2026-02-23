@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mouse-server-appshell-v5';
+const CACHE_NAME = 'mouse-server-appshell-v{{ version }}';
 
 // 起動に絶対必要なファイル（App Shell層）
 const CORE_ASSETS = [
@@ -36,7 +36,6 @@ self.addEventListener('fetch', event => {
     if (url.pathname.includes('/api/')) {
         event.respondWith(
             fetch(event.request).catch(() => {
-                // オフライン時は空のJSONを返してJS側がエラーになるのを防ぐ
                 return new Response(JSON.stringify({}), {
                     headers: { 'Content-Type': 'application/json' }
                 });
@@ -48,7 +47,6 @@ self.addEventListener('fetch', event => {
     // 静的ファイル (App Shell) への対応
     event.respondWith(
         caches.match(event.request, { ignoreSearch: true }).then(cachedResponse => {
-            // キャッシュがあればそれを返し、なければネットワークへ
             if (cachedResponse) {
                 return cachedResponse;
             }

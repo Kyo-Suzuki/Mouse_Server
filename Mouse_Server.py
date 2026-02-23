@@ -154,6 +154,18 @@ def list_modules():
     files = [f for f in os.listdir(modules_dir) if f.endswith('.js')]
     return jsonify(files)
 
+@app.route('/sw.js')
+def serve_sw():
+    # sw.jsをテンプレートとしてレンダリングし、バージョンを注入する
+    response = make_response(render_template('sw.js', version=VERSION))
+    response.headers['Content-Type'] = 'application/javascript'
+    response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate' # SW自体はキャッシュさせない
+    return response
+
+@app.route('/static/<path:path>')
+def serve_static(path):
+    return send_from_directory('static', path)
+
 @app.route('/api/status')
 def status():
     """現在の接続数とモニター数を返す"""
@@ -162,13 +174,6 @@ def status():
         'monitors': cached_monitor_count,
         'version': VERSION
     })
-
-@app.route('/sw.js')
-def serve_sw():
-    response = make_response(send_from_directory('static', 'sw.js', mimetype='application/javascript'))
-    # Service Worker自体のブラウザキャッシュ残りを防ぐ
-    response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
-    return response
 
 @app.route('/manifest.json')
 def serve_manifest():

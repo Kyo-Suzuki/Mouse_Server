@@ -595,13 +595,33 @@
             isModulesLoading = true;
 
             try {
+                // 1. 重複防止
+                if (window.MODULE_REGISTRY && window.MODULE_REGISTRY.length > 0) {
+                    if (fromConnect) {
+                        // 再接続時はサイレントにバージョンチェック
+                        const statusRes = await fetchWithTimeout('/api/status').catch(() => null);
+                        if (statusRes && statusRes.ok) {
+                            const data = await statusRes.json();
+                            if (data.version && data.version !== CLIENT_VERSION) {
+                                location.reload(true);
+                                return;
+                            }
+                            if (data.monitors !== undefined) updateMonitorDisplay(data.monitors);
+                        }
+                    }
+                    return;
+                }
+
+                // 2. 再接続時（connectイベント経由）の即時スピナー表示
                 if (fromConnect) {
-                    // --- 再接続時: バージョンチェックを最優先 ---
+                    // 接続済みであることが保証されているため、即スピナーを出してラグを消す
+                    viewport.innerHTML = '<div id="modules-loading"><div class="mod-spinner"></div></div>';
+
+                    // スピナーの裏でバージョンチェック
                     const statusRes = await fetchWithTimeout('/api/status').catch(() => null);
                     if (statusRes && statusRes.ok) {
                         const data = await statusRes.json();
                         if (data.version && data.version !== CLIENT_VERSION) {
-                            console.log(`New version detected: ${data.version}. Updating...`);
                             location.reload(true);
                             return;
                         }
@@ -609,22 +629,22 @@
                     }
                 }
 
-                // モジュールが既にロード済みならスピナー不要・スキップ（重複読み込み防止）
-                if (window.MODULE_REGISTRY && window.MODULE_REGISTRY.length > 0) {
-                    console.log("Modules already loaded. Skipping.");
-                    return;
+                // 3. モジュール一覧取得（スピナーを出すかどうかの最終確認）
+                const res = await fetchWithTimeout('/api/modules').catch(() => null);
+                if (!res || !res.ok) {
+                    // サーバーオフラインならスピナーを出さずに静かに終了
+                    if (!fromConnect) return;
+                    throw new Error('Offline');
                 }
-
-                // モジュール一覧を取得（フェッチ成功後にスピナーを出す）
-                const res = await fetchWithTimeout('/api/modules');
-                if (!res.ok) throw new Error('API/modules failed');
                 const files = await res.json();
 
-                // フェッチ成功が確認できた段階でスピナーを初めて表示
-                viewport.innerHTML = '<div id="modules-loading"><div class="mod-spinner"></div></div>';
+                // 初回起動時（fromConnect=false）は、オンラインが確認できたこの時点で初めてスピナーを出す
+                if (!fromConnect) {
+                    viewport.innerHTML = '<div id="modules-loading"><div class="mod-spinner"></div></div>';
+                }
 
+                // 4. スクリプトロード実行
                 window.MODULE_REGISTRY = [];
-
                 const loadPromises = files.map(file => {
                     return new Promise((resolve) => {
                         const script = document.createElement('script');
@@ -632,7 +652,7 @@
                         script.onload = () => resolve();
                         script.onerror = () => {
                             console.error('Failed to load module:', file);
-                            resolve(); // エラーでも続行
+                            resolve();
                         };
                         document.body.appendChild(script);
                     });
@@ -641,10 +661,10 @@
                 await Promise.all(loadPromises);
                 renderModules();
             } catch (e) {
-                console.error('Failed to load modules:', e);
-                // フェッチ失敗時はスピナーは出ていないので何もしない
+                console.error('LoadModules Error:', e);
+                viewport.innerHTML = ''; // もしスピナーが出ていれば消す
             } finally {
-                isModulesLoading = false; // 必ずフラグを解放
+                isModulesLoading = false;
             }
         }
 

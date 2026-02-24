@@ -134,6 +134,57 @@ function renderModules() {
     adjustHeight();
 }
 
+// 共通部品: ボタン操作ロジックの適用
+function setupButton(btn, onClick, originalBg = '') {
+    let touchStarted = false;
+    let startX = 0, startY = 0;
+    const activeColor = '#007aff';
+
+    btn.style.touchAction = 'none'; // ブラウザのスクロール干渉を防止
+
+    btn.addEventListener('touchstart', (e) => {
+        touchStarted = true;
+        const t = e.touches[0];
+        startX = t.clientX;
+        startY = t.clientY;
+        btn.style.backgroundColor = activeColor;
+    });
+
+    btn.addEventListener('touchmove', (e) => {
+        if (!touchStarted) return;
+        const t = e.touches[0];
+        const rect = btn.getBoundingClientRect();
+
+        // 判定1: ボタンエリア外に出たか
+        const inside = (
+            t.clientX >= rect.left && t.clientX <= rect.right &&
+            t.clientY >= rect.top && t.clientY <= rect.bottom
+        );
+
+        // 判定2: 指が20px以上移動したか（スワイプとみなす）
+        const dx = Math.abs(t.clientX - startX);
+        const dy = Math.abs(t.clientY - startY);
+
+        if (!inside || dx > 20 || dy > 20) {
+            touchStarted = false;
+            btn.style.backgroundColor = originalBg;
+            return;
+        }
+    });
+
+    btn.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        if (touchStarted) onClick();
+        touchStarted = false;
+        btn.style.backgroundColor = originalBg;
+    });
+
+    btn.addEventListener('touchcancel', () => {
+        touchStarted = false;
+        btn.style.backgroundColor = originalBg;
+    });
+}
+
 // 共通部品: ボタン作成
 function createButton(label, onClick, style = {}) {
     const btn = document.createElement('div');
@@ -143,56 +194,7 @@ function createButton(label, onClick, style = {}) {
     if (style.bg) btn.style.backgroundColor = style.bg;
     if (style.gridArea) btn.style.gridArea = style.gridArea;
 
-    let touchStarted = false;
-    let touchInside = false;
-    let startX = 0;
-    let startY = 0;
-    const originalBg = style.bg || '';
-
-    btn.addEventListener('touchstart', (e) => {
-        touchStarted = true;
-        touchInside = true;
-        const t = e.touches[0];
-        startX = t.clientX;
-        startY = t.clientY;
-        btn.style.backgroundColor = '#007aff';
-    });
-
-    btn.addEventListener('touchmove', (e) => {
-        if (!touchStarted) return;
-        const t = e.touches[0];
-        const dx = Math.abs(t.clientX - startX);
-        const dy = Math.abs(t.clientY - startY);
-        if (dx > 10 || dy > 10) {
-            touchInside = false;
-            btn.style.backgroundColor = originalBg;
-            return;
-        }
-        const rect = btn.getBoundingClientRect();
-        const inside = (
-            t.clientX >= rect.left && t.clientX <= rect.right &&
-            t.clientY >= rect.top && t.clientY <= rect.bottom
-        );
-        if (inside !== touchInside) {
-            touchInside = inside;
-            btn.style.backgroundColor = inside ? '#007aff' : originalBg;
-        }
-    });
-
-    btn.addEventListener('touchend', (e) => {
-        e.preventDefault();
-        if (touchStarted && touchInside) onClick();
-        touchStarted = false;
-        touchInside = false;
-        btn.style.backgroundColor = originalBg;
-    });
-
-    btn.addEventListener('touchcancel', (e) => {
-        touchStarted = false;
-        touchInside = false;
-        btn.style.backgroundColor = originalBg;
-    });
-
+    setupButton(btn, onClick, style.bg || '');
     return btn;
 }
 
@@ -212,3 +214,4 @@ window.loadModules = loadModules;
 window.renderModules = renderModules;
 window.adjustHeight = adjustHeight;
 window.createButton = createButton;
+window.setupButton = setupButton;

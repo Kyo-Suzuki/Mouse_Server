@@ -20,72 +20,22 @@ document.addEventListener('visibilitychange', () => {
     }
 });
 
-// ボタンにtouchend式の操作を適用（スワイプキャンセル可能）
-function setupActionButton(btn, action) {
-    let touchStarted = false;
-    let touchInside = false;
-    let startX = 0, startY = 0;
-
-    btn.addEventListener('touchstart', (e) => {
-        touchStarted = true;
-        touchInside = true;
-        const t = e.touches[0];
-        startX = t.clientX;
-        startY = t.clientY;
-        btn.style.backgroundColor = '#007aff';
-    });
-
-    btn.addEventListener('touchmove', (e) => {
-        if (!touchStarted) return;
-        const t = e.touches[0];
-        const dx = Math.abs(t.clientX - startX);
-        const dy = Math.abs(t.clientY - startY);
-        if (dx > 10 || dy > 10) {
-            touchInside = false;
-            btn.style.backgroundColor = '';
-            return;
-        }
-        const rect = btn.getBoundingClientRect();
-        const inside = (
-            t.clientX >= rect.left && t.clientX <= rect.right &&
-            t.clientY >= rect.top && t.clientY <= rect.bottom
-        );
-        if (inside !== touchInside) {
-            touchInside = inside;
-            btn.style.backgroundColor = inside ? '#007aff' : '';
-        }
-    });
-
-    btn.addEventListener('touchend', (e) => {
-        e.preventDefault();
-        if (touchStarted && touchInside) action();
-        touchStarted = false;
-        touchInside = false;
-        btn.style.backgroundColor = '';
-    });
-
-    btn.addEventListener('touchcancel', () => {
-        touchStarted = false;
-        touchInside = false;
-        btn.style.backgroundColor = '';
-    });
-}
-
-// 汎用: ディスプレイ切替ボタン
+// ボタンにエンジン共通の挙動を適用
 const btnPc = document.getElementById('btn-pc-mode');
 const btnTv = document.getElementById('btn-tv-mode');
 
-if (btnPc) {
-    setupActionButton(btnPc, () => {
+if (btnPc && typeof window.setupButton === 'function') {
+    window.setupButton(btnPc, () => {
         if (window.currentMonitorMode) {
             socket.emit('server_exec', { action: 'display_switch', mode: window.currentMonitorMode });
         }
-    });
+    }, '#2c3e50');
 }
-if (btnTv) {
-    setupActionButton(btnTv, () => {
+
+if (btnTv && typeof window.setupButton === 'function') {
+    window.setupButton(btnTv, () => {
         socket.emit('server_exec', { action: 'display_switch', mode: 'external' });
-    });
+    }, '#2c3e50');
 }
 
 socket.on('connect', () => {

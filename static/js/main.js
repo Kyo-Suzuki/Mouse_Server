@@ -342,6 +342,8 @@ textInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && textInput.value) {
         socket.emit('text', { text: textInput.value });
         textInput.value = '';
+    } else if (e.key === 'Backspace' && !textInput.value) {
+        socket.emit('key', { key: 'backspace' });
     }
 });
 

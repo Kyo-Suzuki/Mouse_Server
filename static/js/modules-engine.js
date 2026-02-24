@@ -140,8 +140,6 @@ function setupButton(btn, onClick, originalBg = '') {
     let startX = 0, startY = 0;
     const activeColor = '#007aff';
 
-    btn.style.touchAction = 'none'; // ブラウザのスクロール干渉を防止
-
     btn.addEventListener('touchstart', (e) => {
         touchStarted = true;
         const t = e.touches[0];
@@ -161,11 +159,11 @@ function setupButton(btn, onClick, originalBg = '') {
             t.clientY >= rect.top && t.clientY <= rect.bottom
         );
 
-        // 判定2: 指が20px以上移動したか（スワイプとみなす）
+        // 判定2: 指が10px以上移動したか（スワイプとみなす）
         const dx = Math.abs(t.clientX - startX);
         const dy = Math.abs(t.clientY - startY);
 
-        if (!inside || dx > 20 || dy > 20) {
+        if (!inside || dx > 10 || dy > 10) {
             touchStarted = false;
             btn.style.backgroundColor = originalBg;
             return;

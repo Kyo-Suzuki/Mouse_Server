@@ -288,6 +288,13 @@ trackpad.addEventListener('touchend', (e) => {
     }
 });
 
+textInput.addEventListener('focus', () => {
+    // キーボードが表示される時間を考慮して少し遅延させてスクロール
+    setTimeout(() => {
+        textInput.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 300);
+});
+
 let bsCount = 0;
 let lastBsTime = 0;
 

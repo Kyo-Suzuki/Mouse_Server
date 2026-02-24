@@ -338,12 +338,31 @@ trackpad.addEventListener('touchend', (e) => {
     }
 });
 
+let bsCount = 0;
+let lastBsTime = 0;
+
 textInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && textInput.value) {
         socket.emit('text', { text: textInput.value });
         textInput.value = '';
     } else if (e.key === 'Backspace' && !textInput.value) {
+        const now = Date.now();
+        if (now - lastBsTime < 150) { // 150ms以内に連打された場合(バックスペース長押し想定)
+            bsCount++;
+        } else {
+            bsCount = 1;
+        }
+        lastBsTime = now;
+
         socket.emit('key', { key: 'backspace' });
+
+        if (bsCount === 3) {
+            socket.emit('key', { key: 'ctrl+a' });
+            socket.emit('key', { key: 'backspace' });
+            bsCount = 0;
+        }
+    } else {
+        bsCount = 0;
     }
 });
 

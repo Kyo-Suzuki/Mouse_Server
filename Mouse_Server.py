@@ -385,4 +385,5 @@ if __name__ == '__main__':
     # SSL/TLS設定(mkcertで生成したファイルを指定)
     # 修正: 証明書ファイルもresource_pathを通して参照
     socketio.run(app, host='0.0.0.0', port=PORT, log_output=False, 
+                 allow_unsafe_werkzeug=True,
                  ssl_context=(resource_path('cert.pem'), resource_path('key.pem')))

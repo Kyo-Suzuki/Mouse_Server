@@ -3,7 +3,8 @@ cd /d %~dp0
 echo Start Building MouseServer...
 
 :: pyinstaller を python -m pyinstaller として実行します
-py -3.12 -m PyInstaller --noconsole --onefile --noconfirm ^
+py -3.12 -m PyInstaller --console --onefile --noconfirm ^
+ --hidden-import "engineio.async_drivers.threading" ^
  --add-data "templates;templates" ^
  --add-data "static;static" ^
  --add-data "version.json;." ^

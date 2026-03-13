@@ -6,6 +6,7 @@ import pyautogui
 import pyperclip
 from ctypes import wintypes
 import os
+import sys
 import time
 import pythoncom
 import wmi
@@ -16,10 +17,17 @@ import json
 # ==========================================
 # 設定
 # ==========================================
+# PyInstaller化時のリソースパス解決ヘルパー
+def resource_path(relative_path):
+    """ Get absolute path to resource, works for dev and for PyInstaller """
+    if hasattr(sys, '_MEIPASS'):
+        return os.path.join(sys._MEIPASS, relative_path)
+    return os.path.join(os.path.abspath("."), relative_path)
+
 # バージョン情報を外部JSONから読み込み
 def load_version():
     try:
-        with open('version.json', 'r') as f:
+        with open(resource_path('version.json'), 'r') as f:
             return json.load(f).get('version', '0.0.0')
     except Exception:
         return "0.0.0"
@@ -38,7 +46,10 @@ werkzeug.serving.WSGIRequestHandler.log_error = dummy_log_error
 log = logging.getLogger('werkzeug')
 log.setLevel(logging.CRITICAL)
 
-app = Flask(__name__)
+# 修正: テンプレートと静的ファイルのパスを明示的に指定
+app = Flask(__name__, 
+            template_folder=resource_path('templates'), 
+            static_folder=resource_path('static'))
 app.config['SECRET_KEY'] = 'secret!'
 # 徹底的にログを抑え、WebSocketに絞る
 socketio = SocketIO(app, 
@@ -372,5 +383,6 @@ if __name__ == '__main__':
     print("         VSCodeやターミナルを「管理者として実行」してください。")
     print("\033[96m" + "="*70 + "\033[0m")
     # SSL/TLS設定(mkcertで生成したファイルを指定)
+    # 修正: 証明書ファイルもresource_pathを通して参照
     socketio.run(app, host='0.0.0.0', port=PORT, log_output=False, 
-                 ssl_context=('cert.pem', 'key.pem'))
+                 ssl_context=(resource_path('cert.pem'), resource_path('key.pem')))

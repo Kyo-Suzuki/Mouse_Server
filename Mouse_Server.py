@@ -13,12 +13,16 @@ import wmi
 import threading
 import json
 import socket
+import subprocess
 
 # PySide6 components
 from PySide6.QtWidgets import (QApplication, QMainWindow, QTextEdit, QVBoxLayout, 
                              QWidget, QLabel, QSystemTrayIcon, QMenu, QHBoxLayout)
 from PySide6.QtCore import Qt, QThread, Signal, QObject, Slot
 from PySide6.QtGui import QIcon, QAction, QPixmap, QColor, QFont
+
+# DPI設定の衝突を避ける環境変数
+os.environ["QT_ENABLE_HIGHDPI_SCALING"] = "1"
 
 # ==========================================
 # 設定
@@ -96,9 +100,6 @@ def fast_move_relative(dx, dy):
 connected_clients = 0
 cached_monitor_count = 1
 
-# DPI設定の衝突を避ける環境変数（任意ですが安定性のために追加）
-os.environ["QT_ENABLE_HIGHDPI_SCALING"] = "1"
-
 # --- Signal Bridge ---
 class ServerSignals(QObject):
     log_msg = Signal(str)
@@ -112,7 +113,6 @@ class StreamRedirector:
         self.signal = signal
     def write(self, text):
         try:
-            # bytes型が来てもstrに変換してエラーを防ぐ
             if isinstance(text, bytes):
                 text = text.decode('utf-8', errors='replace')
             msg = str(text).strip()
@@ -207,6 +207,26 @@ def handle_move(data):
         if dx != 0 or dy != 0: fast_move_relative(dx, dy)
     except: pass
 
+@socketio.on('mouse_down')
+def handle_mouse_down(data):
+    try:
+        button = data.get('button', 'left')
+        flag = MOUSEEVENTF_LEFTDOWN if button == 'left' else MOUSEEVENTF_RIGHTDOWN
+        ctypes.windll.user32.mouse_event(flag, 0, 0, 0, 0)
+        print(f"MouseDown: {button}")
+    except Exception as e:
+        print(f"MouseDown Error: {e}")
+
+@socketio.on('mouse_up')
+def handle_mouse_up(data):
+    try:
+        button = data.get('button', 'left')
+        flag = MOUSEEVENTF_LEFTUP if button == 'left' else MOUSEEVENTF_RIGHTUP
+        ctypes.windll.user32.mouse_event(flag, 0, 0, 0, 0)
+        print(f"MouseUp: {button}")
+    except Exception as e:
+        print(f"MouseUp Error: {e}")
+
 @socketio.on('click')
 def handle_click(data):
     try:
@@ -224,7 +244,9 @@ def handle_click(data):
             time.sleep(0.01)
             ctypes.windll.user32.mouse_event(flags[0], 0, 0, 0, 0)
             ctypes.windll.user32.mouse_event(flags[1], 0, 0, 0, 0)
-    except: pass
+        print(f"FastClick: {button} {'double' if double else 'single'}")
+    except Exception as e:
+        print(f"Click Error: {e}")
 
 @socketio.on('scroll')
 def handle_scroll(data):
@@ -233,7 +255,8 @@ def handle_scroll(data):
         if dy != 0:
             clamped = max(-SCROLL_CLAMP_MAX, min(SCROLL_CLAMP_MAX, dy))
             ctypes.windll.user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, clamped * SCROLL_MULTIPLIER, 0)
-    except: pass
+    except Exception as e:
+        print(f"Scroll Error: {e}")
 
 @socketio.on('text')
 def handle_text(data):
@@ -243,30 +266,65 @@ def handle_text(data):
             pyperclip.copy(text)
             pyautogui.hotkey('ctrl', 'v')
             print(f"Pasted: {text[:20]}...")
-    except: pass
+    except Exception as e:
+        print(f"Text Error: {e}")
+
+@socketio.on('key')
+def handle_key(data):
+    try:
+        key = data.get('key', '')
+        if key:
+            if '+' in key:
+                pyautogui.hotkey(*key.split('+'))
+            else:
+                pyautogui.press(key)
+    except Exception as e:
+        print(f"Key Error: {e}")
+
+@socketio.on('relay')
+def handle_relay(data):
+    print(f"Relay: {data.get('type', 'unknown')} - {data.get('action', 'N/A')}")
+    emit('relay', data, broadcast=True)
 
 @socketio.on('server_exec')
 def handle_server_exec(data):
     action = data.get('action', '')
-    if action == 'display_switch':
-        mode = data.get('mode', 'extend')
-        if mode in ['extend', 'external', 'clone', 'internal']:
-            import subprocess
-            subprocess.run(['DisplaySwitch.exe', f'/{mode}'], check=True)
-            print(f"DisplaySwitch: {mode}")
+    try:
+        if action == 'display_switch':
+            mode = data.get('mode', 'extend')
+            valid_modes = ['extend', 'external', 'clone', 'internal']
+            if mode in valid_modes:
+                # 画面切り替え実行
+                cmd = f"C:\\Windows\\System32\\DisplaySwitch.exe /{mode}"
+                subprocess.Popen(cmd, shell=True)
+                print(f"Server Exec: DisplaySwitch /{mode}")
+            else:
+                print(f"Server Exec: Unknown mode '{mode}'")
+        elif action == 'key':
+            key = data.get('key', '')
+            if key:
+                if '+' in key:
+                    pyautogui.hotkey(*key.split('+'))
+                else:
+                    pyautogui.press(key)
+    except Exception as e:
+        print(f"Server Exec Error: {e}")
 
 # --- Flask Thread ---
 class FlaskThread(QThread):
     def run(self):
         try:
-            # SSL/TLS設定
+            print("[*] Flask Server starting...")
             cert = resource_path('cert.pem')
             key = resource_path('key.pem')
+            if not os.path.exists(cert) or not os.path.exists(key):
+                print(f"[!] Error: SSL files not found: {cert}, {key}")
+                return
             socketio.run(app, host='0.0.0.0', port=PORT, log_output=False, 
                          allow_unsafe_werkzeug=True,
                          ssl_context=(cert, key))
         except Exception as e:
-            print(f"Flask Error: {e}")
+            print(f"[!] Flask Error: {e}")
 
 # --- GUI MainWindow ---
 class MainWindow(QMainWindow):
@@ -277,7 +335,6 @@ class MainWindow(QMainWindow):
         self.setup_ui()
         self.setup_tray()
         
-        # IPアドレス取得
         try:
             hostname = socket.gethostname()
             self.local_ip = socket.gethostbyname(hostname)
@@ -286,12 +343,8 @@ class MainWindow(QMainWindow):
             hostname = "localhost"
         
         self.info_label.setText(f"<b>URL:</b> https://{hostname}.local:{PORT}<br><b>IP:</b> {self.local_ip}")
-        
-        # シグナル接続
         signals.log_msg.connect(self.append_log)
         signals.status_update.connect(self.update_status)
-        
-        # 標準出力リダイレクト
         sys.stdout = StreamRedirector(signals.log_msg)
         sys.stderr = StreamRedirector(signals.log_msg)
 
@@ -300,7 +353,6 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central_widget)
         layout = QVBoxLayout(central_widget)
         
-        # info panel
         info_panel = QWidget()
         info_layout = QHBoxLayout(info_panel)
         self.info_label = QLabel("Initializing...")
@@ -315,7 +367,6 @@ class MainWindow(QMainWindow):
         info_layout.addWidget(self.status_label)
         layout.addWidget(info_panel)
         
-        # Log console
         self.log_console = QTextEdit()
         self.log_console.setReadOnly(True)
         self.log_console.setStyleSheet("""
@@ -330,14 +381,12 @@ class MainWindow(QMainWindow):
         """)
         layout.addWidget(self.log_console)
         
-        # Footer
         footer = QLabel(f"Mouse Server v{VERSION} | Ready")
         footer.setStyleSheet("color: #888; font-size: 9pt;")
         layout.addWidget(footer)
 
     def setup_tray(self):
         self.tray_icon = QSystemTrayIcon(self)
-        # 簡易アイコン
         pixmap = QPixmap(32, 32)
         pixmap.fill(QColor("#2196F3"))
         self.tray_icon.setIcon(QIcon(pixmap))
@@ -379,7 +428,6 @@ class MainWindow(QMainWindow):
             self.tray_icon.showMessage("Mouse Server", "バックグラウンドで稼働中です", QSystemTrayIcon.Information, 2000)
 
 if __name__ == '__main__':
-    # モニター監視スレッド開始
     threading.Thread(target=monitor_watcher_thread, daemon=True).start()
     
     qt_app = QApplication(sys.argv)
@@ -388,8 +436,8 @@ if __name__ == '__main__':
     window = MainWindow()
     window.show()
     
-    # サーバー開始
-    flask_thread = FlaskThread()
-    flask_thread.start()
+    # グローバル変数として保持してGCを防ぐ
+    global_flask_thread = FlaskThread()
+    global_flask_thread.start()
     
     sys.exit(qt_app.exec())

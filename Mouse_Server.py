@@ -1,12 +1,24 @@
+import os
+import sys
+import ctypes
+
+# DPI設定の衝突(アクセス拒否)を避けるための設定
+# QtがDPI設定を試みる前に環境変数をセットし、ログ出力を抑制する
+os.environ["QT_ENABLE_HIGHDPI_SCALING"] = "1"
+os.environ["QT_LOGGING_RULES"] = "qt.qpa.window=false"
+
+try:
+    # Windows APIでDPI意識を先に固定してしまうことでQt側のエラーを回避
+    ctypes.windll.shcore.SetProcessDpiAwareness(1) # 1 = PROCESS_SYSTEM_DPI_AWARE
+except Exception:
+    pass
+
 import logging
 from flask import Flask, render_template, request, jsonify, make_response, send_from_directory
 from flask_socketio import SocketIO, emit
-import ctypes
 import pyautogui
 import pyperclip
 from ctypes import wintypes
-import os
-import sys
 import time
 import pythoncom
 import wmi
@@ -20,9 +32,6 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QTextEdit, QVBoxLayout
                              QWidget, QLabel, QSystemTrayIcon, QMenu, QHBoxLayout)
 from PySide6.QtCore import Qt, Signal, QObject, Slot
 from PySide6.QtGui import QIcon, QAction, QPixmap, QColor, QFont
-
-# DPI設定の衝突を避ける
-os.environ["QT_ENABLE_HIGHDPI_SCALING"] = "1"
 
 # ==========================================
 # 設定

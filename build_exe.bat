@@ -7,8 +7,11 @@ for /f "delims=" %%i in ('py -3.12 -c "import json; print(json.load(open('versio
 echo Detected Version: %APP_VERSION%
 
 :: pyinstaller を python -m pyinstaller として実行します
-py -3.12 -m PyInstaller --console --onefile --noconfirm ^
+py -3.12 -m PyInstaller --noconsole --onefile --noconfirm ^
  --hidden-import "engineio.async_drivers.threading" ^
+ --hidden-import "PySide6.QtCore" ^
+ --hidden-import "PySide6.QtGui" ^
+ --hidden-import "PySide6.QtWidgets" ^
  --add-data "templates;templates" ^
  --add-data "static;static" ^
  --add-data "version.json;." ^

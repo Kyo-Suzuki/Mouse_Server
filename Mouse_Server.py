@@ -94,12 +94,18 @@ def fast_move_relative(dx, dy):
     x = INPUT(INPUT_MOUSE, ii_)
     ctypes.windll.user32.SendInput(1, ctypes.pointer(x), ctypes.sizeof(x))
 
+# --- Monitor Detection (0.9.1-2 Logic) ---
 def get_monitor_count():
+    """WMI (root/wmi) を使用してモニター数を取得する"""
     try:
-        count = ctypes.windll.user32.GetSystemMetrics(80)
-        return count if count > 0 else 1
-    except:
+        pythoncom.CoInitialize()
+        c = wmi.WMI(namespace="root\\wmi")
+        return len(c.WmiMonitorDescriptorMethods())
+    except Exception as e:
+        print(f" [!] Monitor check error: {e}")
         return 1
+    finally:
+        pythoncom.CoUninitialize()
 
 # --- Global State ---
 connected_clients = 0
@@ -110,7 +116,6 @@ class ServerSignals(QObject):
     log_msg = Signal(str)
     status_update = Signal(dict)
 
-# ここでは定義せず、main内で初期化する
 signals = None
 
 # --- Standard Output Redirector ---
@@ -127,14 +132,14 @@ class StreamRedirector:
         except: pass
     def flush(self): pass
 
-# --- Monitor Watcher ---
+# --- Monitor Watcher (0.9.1-2 Logic) ---
 def monitor_watcher_thread():
     pythoncom.CoInitialize()
     try:
         c = wmi.WMI(namespace="root\\wmi")
         creation_watcher = c.watch_for(notification_type="Creation", wmi_class="WmiMonitorDescriptorMethods")
         deletion_watcher = c.watch_for(notification_type="Deletion", wmi_class="WmiMonitorDescriptorMethods")
-        print("[+] Monitor event watcher started")
+        print(" [+] Monitor watcher started (WMI event-driven)")
         while True:
             try:
                 creation_watcher(timeout_ms=1000)
@@ -146,13 +151,13 @@ def monitor_watcher_thread():
             
             global cached_monitor_count
             cached_monitor_count = get_monitor_count()
-            print(f"[!] Monitor change detected: {cached_monitor_count}")
+            print(f" [!] Monitor change detected: {cached_monitor_count}")
             if signals:
                 status_data = {'clients': connected_clients, 'monitors': cached_monitor_count}
                 signals.status_update.emit(status_data)
             socketio.emit('server_status', {'clients': connected_clients, 'monitors': cached_monitor_count})
     except Exception as e:
-        print(f"[!] Monitor Watcher Error: {e}")
+        print(f" [!] Watcher thread error: {e}")
     finally:
         pythoncom.CoUninitialize()
 
@@ -198,7 +203,7 @@ def serve_static(path): return send_from_directory('static', path)
 def handle_connect():
     global connected_clients
     connected_clients += 1
-    print(f"[+] Connected: {request.remote_addr} | Total: {connected_clients}")
+    print(f" [+] Connected: {request.remote_addr} | Total: {connected_clients}")
     status_data = {'clients': connected_clients, 'monitors': cached_monitor_count}
     if signals: signals.status_update.emit(status_data)
     emit('server_status', status_data, broadcast=True)
@@ -207,7 +212,7 @@ def handle_connect():
 def handle_disconnect():
     global connected_clients
     connected_clients = max(0, connected_clients - 1)
-    print(f"[-] Disconnected | Total: {connected_clients}")
+    print(f" [-] Disconnected | Total: {connected_clients}")
     status_data = {'clients': connected_clients, 'monitors': cached_monitor_count}
     if signals: signals.status_update.emit(status_data)
     emit('server_status', status_data, broadcast=True)
@@ -225,6 +230,7 @@ def handle_mouse_down(data):
         button = data.get('button', 'left')
         flag = MOUSEEVENTF_LEFTDOWN if button == 'left' else MOUSEEVENTF_RIGHTDOWN
         ctypes.windll.user32.mouse_event(flag, 0, 0, 0, 0)
+        print(f"MouseDown: {button}")
     except: pass
 
 @socketio.on('mouse_up')
@@ -233,6 +239,7 @@ def handle_mouse_up(data):
         button = data.get('button', 'left')
         flag = MOUSEEVENTF_LEFTUP if button == 'left' else MOUSEEVENTF_RIGHTUP
         ctypes.windll.user32.mouse_event(flag, 0, 0, 0, 0)
+        print(f"MouseUp: {button}")
     except: pass
 
 @socketio.on('click')
@@ -300,7 +307,7 @@ def handle_server_exec(data):
             if mode in valid_modes:
                 cmd = f"C:\\Windows\\System32\\DisplaySwitch.exe /{mode}"
                 subprocess.Popen(cmd, shell=True)
-                print(f"DisplaySwitch /{mode} executed")
+                print(f"Server Exec: DisplaySwitch /{mode}")
         elif action == 'key':
             key = data.get('key', '')
             if key:
@@ -329,11 +336,9 @@ class MainWindow(QMainWindow):
         
         self.info_label.setText(f"<b>URL:</b> https://{hostname}.local:{PORT}<br><b>IP:</b> {self.local_ip}")
         
-        # ログとステータスの更新を接続
         signals.log_msg.connect(self.append_log)
         signals.status_update.connect(self.update_status)
         
-        # サーバーをデーモンスレッドで開始
         threading.Thread(target=run_flask_server, daemon=True).start()
 
     def setup_ui(self):
@@ -415,21 +420,16 @@ class MainWindow(QMainWindow):
             event.ignore()
 
 if __name__ == '__main__':
-    # 1. まずモニター監視イベントを開始
     threading.Thread(target=monitor_watcher_thread, daemon=True).start()
     
-    # 2. QApplicationを生成
     qt_app = QApplication(sys.argv)
     qt_app.setQuitOnLastWindowClosed(False)
     
-    # 3. signalsをQApplication生成直後に初期化
     signals = ServerSignals()
     
-    # 4. 標準出力をリダイレクト（signalsが必要なためここで実行）
     sys.stdout = StreamRedirector(signals.log_msg)
     sys.stderr = StreamRedirector(signals.log_msg)
     
-    # 5. メインウィンドウを表示
     window = MainWindow()
     window.show()
     

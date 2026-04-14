@@ -18,17 +18,16 @@ import subprocess
 # PySide6 components
 from PySide6.QtWidgets import (QApplication, QMainWindow, QTextEdit, QVBoxLayout, 
                              QWidget, QLabel, QSystemTrayIcon, QMenu, QHBoxLayout)
-from PySide6.QtCore import Qt, QThread, Signal, QObject, Slot
+from PySide6.QtCore import Qt, Signal, QObject, Slot
 from PySide6.QtGui import QIcon, QAction, QPixmap, QColor, QFont
 
-# DPI設定の衝突を避ける環境変数
+# DPI設定の衝突を避ける
 os.environ["QT_ENABLE_HIGHDPI_SCALING"] = "1"
 
 # ==========================================
 # 設定
 # ==========================================
 def resource_path(relative_path):
-    """ Get absolute path to resource, works for dev and for PyInstaller """
     if hasattr(sys, '_MEIPASS'):
         return os.path.join(sys._MEIPASS, relative_path)
     return os.path.join(os.path.abspath("."), relative_path)
@@ -61,7 +60,6 @@ socketio = SocketIO(app,
                     ping_interval=25,
                     max_http_buffer_size=100000000)
 
-# ログ抑制
 import werkzeug.serving
 werkzeug.serving.WSGIRequestHandler.log_error = lambda *args, **kwargs: None
 logging.getLogger('werkzeug').setLevel(logging.CRITICAL)
@@ -96,50 +94,47 @@ def fast_move_relative(dx, dy):
     x = INPUT(INPUT_MOUSE, ii_)
     ctypes.windll.user32.SendInput(1, ctypes.pointer(x), ctypes.sizeof(x))
 
+def get_monitor_count():
+    try:
+        count = ctypes.windll.user32.GetSystemMetrics(80)
+        return count if count > 0 else 1
+    except:
+        return 1
+
 # --- Global State ---
 connected_clients = 0
-cached_monitor_count = 1
+cached_monitor_count = get_monitor_count()
 
 # --- Signal Bridge ---
 class ServerSignals(QObject):
     log_msg = Signal(str)
     status_update = Signal(dict)
 
-signals = ServerSignals()
+# ここでは定義せず、main内で初期化する
+signals = None
 
-# --- Custom Print Redirection ---
+# --- Standard Output Redirector ---
 class StreamRedirector:
-    def __init__(self, signal):
-        self.signal = signal
+    def __init__(self, signal_emitter):
+        self.signal_emitter = signal_emitter
     def write(self, text):
         try:
             if isinstance(text, bytes):
                 text = text.decode('utf-8', errors='replace')
             msg = str(text).strip()
-            if msg:
-                self.signal.emit(msg)
-        except Exception:
-            pass
+            if msg and self.signal_emitter:
+                self.signal_emitter.emit(msg)
+        except: pass
     def flush(self): pass
 
 # --- Monitor Watcher ---
-def get_monitor_count():
-    try:
-        pythoncom.CoInitialize()
-        c = wmi.WMI(namespace="root\\wmi")
-        return len(c.WmiMonitorDescriptorMethods())
-    except Exception:
-        return 1
-    finally:
-        pythoncom.CoUninitialize()
-
 def monitor_watcher_thread():
     pythoncom.CoInitialize()
     try:
         c = wmi.WMI(namespace="root\\wmi")
         creation_watcher = c.watch_for(notification_type="Creation", wmi_class="WmiMonitorDescriptorMethods")
         deletion_watcher = c.watch_for(notification_type="Deletion", wmi_class="WmiMonitorDescriptorMethods")
-        print("[+] Monitor watcher started")
+        print("[+] Monitor event watcher started")
         while True:
             try:
                 creation_watcher(timeout_ms=1000)
@@ -148,16 +143,33 @@ def monitor_watcher_thread():
                     deletion_watcher(timeout_ms=100)
                 except wmi.x_wmi_timed_out:
                     continue
+            
             global cached_monitor_count
             cached_monitor_count = get_monitor_count()
-            print(f"[!] Monitor change: {cached_monitor_count}")
-            status_data = {'clients': connected_clients, 'monitors': cached_monitor_count}
-            signals.status_update.emit(status_data)
-            socketio.emit('server_status', status_data)
+            print(f"[!] Monitor change detected: {cached_monitor_count}")
+            if signals:
+                status_data = {'clients': connected_clients, 'monitors': cached_monitor_count}
+                signals.status_update.emit(status_data)
+            socketio.emit('server_status', {'clients': connected_clients, 'monitors': cached_monitor_count})
     except Exception as e:
-        print(f"[!] Watcher error: {e}")
+        print(f"[!] Monitor Watcher Error: {e}")
     finally:
         pythoncom.CoUninitialize()
+
+# --- Flask Server Exec Function ---
+def run_flask_server():
+    try:
+        print("[*] Starting Flask server thread...")
+        cert = resource_path('cert.pem')
+        key = resource_path('key.pem')
+        if not os.path.exists(cert) or not os.path.exists(key):
+            print(f"[!] SSL Files Missing: {cert}")
+            return
+        socketio.run(app, host='0.0.0.0', port=PORT, log_output=False, 
+                     allow_unsafe_werkzeug=True,
+                     ssl_context=(cert, key))
+    except Exception as e:
+        print(f"[!] Flask Server Error: {e}")
 
 # --- Flask Routes & SocketIO ---
 @app.route('/')
@@ -188,7 +200,7 @@ def handle_connect():
     connected_clients += 1
     print(f"[+] Connected: {request.remote_addr} | Total: {connected_clients}")
     status_data = {'clients': connected_clients, 'monitors': cached_monitor_count}
-    signals.status_update.emit(status_data)
+    if signals: signals.status_update.emit(status_data)
     emit('server_status', status_data, broadcast=True)
 
 @socketio.on('disconnect')
@@ -197,7 +209,7 @@ def handle_disconnect():
     connected_clients = max(0, connected_clients - 1)
     print(f"[-] Disconnected | Total: {connected_clients}")
     status_data = {'clients': connected_clients, 'monitors': cached_monitor_count}
-    signals.status_update.emit(status_data)
+    if signals: signals.status_update.emit(status_data)
     emit('server_status', status_data, broadcast=True)
 
 @socketio.on('move')
@@ -213,9 +225,7 @@ def handle_mouse_down(data):
         button = data.get('button', 'left')
         flag = MOUSEEVENTF_LEFTDOWN if button == 'left' else MOUSEEVENTF_RIGHTDOWN
         ctypes.windll.user32.mouse_event(flag, 0, 0, 0, 0)
-        print(f"MouseDown: {button}")
-    except Exception as e:
-        print(f"MouseDown Error: {e}")
+    except: pass
 
 @socketio.on('mouse_up')
 def handle_mouse_up(data):
@@ -223,9 +233,7 @@ def handle_mouse_up(data):
         button = data.get('button', 'left')
         flag = MOUSEEVENTF_LEFTUP if button == 'left' else MOUSEEVENTF_RIGHTUP
         ctypes.windll.user32.mouse_event(flag, 0, 0, 0, 0)
-        print(f"MouseUp: {button}")
-    except Exception as e:
-        print(f"MouseUp Error: {e}")
+    except: pass
 
 @socketio.on('click')
 def handle_click(data):
@@ -244,7 +252,7 @@ def handle_click(data):
             time.sleep(0.01)
             ctypes.windll.user32.mouse_event(flags[0], 0, 0, 0, 0)
             ctypes.windll.user32.mouse_event(flags[1], 0, 0, 0, 0)
-        print(f"FastClick: {button} {'double' if double else 'single'}")
+        print(f"Click: {button}")
     except Exception as e:
         print(f"Click Error: {e}")
 
@@ -255,8 +263,7 @@ def handle_scroll(data):
         if dy != 0:
             clamped = max(-SCROLL_CLAMP_MAX, min(SCROLL_CLAMP_MAX, dy))
             ctypes.windll.user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, clamped * SCROLL_MULTIPLIER, 0)
-    except Exception as e:
-        print(f"Scroll Error: {e}")
+    except: pass
 
 @socketio.on('text')
 def handle_text(data):
@@ -265,9 +272,8 @@ def handle_text(data):
         if text:
             pyperclip.copy(text)
             pyautogui.hotkey('ctrl', 'v')
-            print(f"Pasted: {text[:20]}...")
-    except Exception as e:
-        print(f"Text Error: {e}")
+            print(f"Pasted text")
+    except: pass
 
 @socketio.on('key')
 def handle_key(data):
@@ -278,12 +284,10 @@ def handle_key(data):
                 pyautogui.hotkey(*key.split('+'))
             else:
                 pyautogui.press(key)
-    except Exception as e:
-        print(f"Key Error: {e}")
+    except: pass
 
 @socketio.on('relay')
 def handle_relay(data):
-    print(f"Relay: {data.get('type', 'unknown')} - {data.get('action', 'N/A')}")
     emit('relay', data, broadcast=True)
 
 @socketio.on('server_exec')
@@ -294,12 +298,9 @@ def handle_server_exec(data):
             mode = data.get('mode', 'extend')
             valid_modes = ['extend', 'external', 'clone', 'internal']
             if mode in valid_modes:
-                # 画面切り替え実行
                 cmd = f"C:\\Windows\\System32\\DisplaySwitch.exe /{mode}"
                 subprocess.Popen(cmd, shell=True)
-                print(f"Server Exec: DisplaySwitch /{mode}")
-            else:
-                print(f"Server Exec: Unknown mode '{mode}'")
+                print(f"DisplaySwitch /{mode} executed")
         elif action == 'key':
             key = data.get('key', '')
             if key:
@@ -309,22 +310,6 @@ def handle_server_exec(data):
                     pyautogui.press(key)
     except Exception as e:
         print(f"Server Exec Error: {e}")
-
-# --- Flask Thread ---
-class FlaskThread(QThread):
-    def run(self):
-        try:
-            print("[*] Flask Server starting...")
-            cert = resource_path('cert.pem')
-            key = resource_path('key.pem')
-            if not os.path.exists(cert) or not os.path.exists(key):
-                print(f"[!] Error: SSL files not found: {cert}, {key}")
-                return
-            socketio.run(app, host='0.0.0.0', port=PORT, log_output=False, 
-                         allow_unsafe_werkzeug=True,
-                         ssl_context=(cert, key))
-        except Exception as e:
-            print(f"[!] Flask Error: {e}")
 
 # --- GUI MainWindow ---
 class MainWindow(QMainWindow):
@@ -343,10 +328,13 @@ class MainWindow(QMainWindow):
             hostname = "localhost"
         
         self.info_label.setText(f"<b>URL:</b> https://{hostname}.local:{PORT}<br><b>IP:</b> {self.local_ip}")
+        
+        # ログとステータスの更新を接続
         signals.log_msg.connect(self.append_log)
         signals.status_update.connect(self.update_status)
-        sys.stdout = StreamRedirector(signals.log_msg)
-        sys.stderr = StreamRedirector(signals.log_msg)
+        
+        # サーバーをデーモンスレッドで開始
+        threading.Thread(target=run_flask_server, daemon=True).start()
 
     def setup_ui(self):
         central_widget = QWidget()
@@ -358,7 +346,7 @@ class MainWindow(QMainWindow):
         self.info_label = QLabel("Initializing...")
         self.info_label.setFont(QFont("Segoe UI", 10))
         
-        self.status_label = QLabel("Clients: 0 | Monitors: 1")
+        self.status_label = QLabel(f"Clients: 0 | Monitors: {cached_monitor_count}")
         self.status_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.status_label.setStyleSheet("color: #4CAF50; font-weight: bold;")
         
@@ -425,19 +413,24 @@ class MainWindow(QMainWindow):
         if self.tray_icon.isVisible():
             self.hide()
             event.ignore()
-            self.tray_icon.showMessage("Mouse Server", "バックグラウンドで稼働中です", QSystemTrayIcon.Information, 2000)
 
 if __name__ == '__main__':
+    # 1. まずモニター監視イベントを開始
     threading.Thread(target=monitor_watcher_thread, daemon=True).start()
     
+    # 2. QApplicationを生成
     qt_app = QApplication(sys.argv)
     qt_app.setQuitOnLastWindowClosed(False)
     
+    # 3. signalsをQApplication生成直後に初期化
+    signals = ServerSignals()
+    
+    # 4. 標準出力をリダイレクト（signalsが必要なためここで実行）
+    sys.stdout = StreamRedirector(signals.log_msg)
+    sys.stderr = StreamRedirector(signals.log_msg)
+    
+    # 5. メインウィンドウを表示
     window = MainWindow()
     window.show()
-    
-    # グローバル変数として保持してGCを防ぐ
-    global_flask_thread = FlaskThread()
-    global_flask_thread.start()
     
     sys.exit(qt_app.exec())

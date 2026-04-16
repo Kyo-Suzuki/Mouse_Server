@@ -30,9 +30,11 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QTextEdit, QVBoxLayout
 from PySide6.QtCore import Qt, Signal, QObject, Slot, QTimer
 from PySide6.QtGui import QIcon, QAction, QPixmap, QColor, QFont, QClipboard
 
-# ==========================================
-# 定数・初期設定
-# ==========================================
+def resource_path(relative_path):
+    if hasattr(sys, '_MEIPASS'):
+        return os.path.join(sys._MEIPASS, relative_path)
+    return os.path.join(os.path.abspath("."), relative_path)
+
 CONFIG_FILE = resource_path('config.json')
 
 def load_config():

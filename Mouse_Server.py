@@ -496,26 +496,35 @@ class MainWindow(QMainWindow):
         self.server.monitor_updated.connect(self.update_monitor_info)
 
     def toggle_server(self):
-        if self.server.is_running: self.server.stop_server()
+        if self.server.is_running:
+            # サーバー起動中にボタンが押された＝「設定を保存して終了」
+            try:
+                port = int(self.port_input.text())
+                self.config['port'] = port
+                save_config(self.config)
+            except: pass
+            QApplication.instance().quit()
         else:
-            try: 
+            # サーバー停止中にボタンが押された＝「サーバー起動」
+            try:
                 port = int(self.port_input.text())
                 self.config['port'] = port
                 save_config(self.config)
                 self.server.start_server(port)
-            except: self.append_log("❌ Invalid Port")
+            except: 
+                self.append_log("❌ Invalid Port")
 
     def on_status_changed(self, running):
         if running:
-            self.btn_toggle.setText("停止")
-            self.btn_toggle.setObjectName("btnStop")
-            self.port_input.setEnabled(False)
+            self.btn_toggle.setText("設定を保存して終了")
+            self.btn_toggle.setObjectName("btnExit") # 終了と同じ色
             self.url_text.setText(f"https://{socket.gethostname()}.local:{self.server.port}")
         else:
             self.btn_toggle.setText("サーバー起動")
             self.btn_toggle.setObjectName("btnPrimary")
-            self.port_input.setEnabled(True)
             self.url_text.setText("---")
+        # ポート入力は常に有効（次回保存用）
+        self.port_input.setEnabled(True)
         self.btn_toggle.setStyle(self.btn_toggle.style())
 
     def update_client_list(self, ips):

@@ -56,14 +56,12 @@ def save_config(config):
     except Exception as e:
         print(f"Save config error: {e}")
 
-def register_self_to_firewall(log_callback=None):
-    """Windowsファイアウォールに登録し、進捗をログに出す"""
+def register_self_to_firewall():
+    """Windowsファイアウォールに登録する（初回のみ）"""
     if not getattr(sys, 'frozen', False):
         return False
     
     try:
-        if log_callback: log_callback("Checking firewall rules...")
-        
         exe_path = os.path.abspath(sys.executable)
         app_name = "MouseServer"
         
@@ -77,21 +75,15 @@ def register_self_to_firewall(log_callback=None):
         result = subprocess.run(check_cmd, capture_output=True, text=True, startupinfo=startupinfo, creationflags=subprocess.CREATE_NO_WINDOW)
         
         if not result.stdout.strip():
-            if log_callback: log_callback("Adding firewall rule (Admin approval required)...")
-            
             add_cmd = [
                 "powershell", '-NonInteractive', '-NoProfile', '-WindowStyle', 'Hidden', '-Command',
                 f"New-NetFirewallRule -DisplayName '{app_name}' -Direction Inbound -Action Allow -Protocol TCP -LocalPort Any -Program '{exe_path}' -Profile Any"
             ]
             subprocess.run(add_cmd, capture_output=True, text=True, check=True, startupinfo=startupinfo, creationflags=subprocess.CREATE_NO_WINDOW)
-            
-            if log_callback: log_callback("Firewall registration completed.")
             return True
         return True
-    except Exception as e:
-        if log_callback: log_callback(f"Firewall registration failed: {e}")
-        else: print(f"Firewall registration failed: {e}")
-    return False
+    except Exception:
+        return False
 
 def load_version():
     try:

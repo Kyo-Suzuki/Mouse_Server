@@ -454,13 +454,6 @@ class MainWindow(QMainWindow):
         port_layout.addWidget(self.btn_toggle)
         dash_layout.addWidget(port_card)
 
-        status_grid = QHBoxLayout()
-        self.card_clients = self.create_status_card("接続中", "0")
-        self.card_monitors = self.create_status_card("モニター", "1")
-        status_grid.addWidget(self.card_clients)
-        status_grid.addWidget(self.card_monitors)
-        dash_layout.addLayout(status_grid)
-
         self.url_card = QFrame()
         self.url_card.setObjectName("card")
         url_layout = QVBoxLayout(self.url_card)
@@ -473,19 +466,33 @@ class MainWindow(QMainWindow):
         dash_layout.addWidget(self.url_card)
         btn_copy.clicked.connect(self.copy_url)
 
+        status_grid = QHBoxLayout()
+        self.card_clients = self.create_status_card("接続中", "0")
+        self.card_monitors = self.create_status_card("モニター", "1")
+        status_grid.addWidget(self.card_clients)
+        status_grid.addWidget(self.card_monitors)
+        dash_layout.addLayout(status_grid)
+
+        client_card = QFrame()
+        client_card.setObjectName("card")
+        client_layout = QVBoxLayout(client_card)
+        
         client_title = QLabel("接続中のデバイス")
-        client_title.setStyleSheet("font-weight: bold; color: #4a5568; margin-top: 15px;")
-        dash_layout.addWidget(client_title)
+        client_title.setStyleSheet("font-weight: bold; color: #4a5568;")
+        client_layout.addWidget(client_title)
+        
         self.client_list = QLabel("なし")
         self.client_list.setStyleSheet("color: #718096; font-size: 12px;")
-        dash_layout.addWidget(self.client_list)
+        client_layout.addWidget(self.client_list)
+        dash_layout.addWidget(client_card)
+        
         dash_layout.addStretch()
 
         self.btn_exit = QPushButton("アプリを完全に終了")
         self.btn_exit.setObjectName("btnExit")
         self.btn_exit.clicked.connect(QApplication.instance().quit)
         dash_layout.addWidget(self.btn_exit)
-        dash_layout.addStretch()
+
 
         # --- ログタブ ---
         self.tab_log = QWidget()

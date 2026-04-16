@@ -241,6 +241,7 @@ class ServerManager(QObject):
     def start_server(self, port):
         if self.is_running: return
         self.port = port
+        self.log_msg.emit(f"Starting server on port {port}...")
         cert, key = resource_path('cert.pem'), resource_path('key.pem')
         if not os.path.exists(cert) or not os.path.exists(key):
             self.log_msg.emit("SSL Files Missing!")
@@ -250,6 +251,7 @@ class ServerManager(QObject):
             try:
                 self.is_running = True
                 self.status_changed.emit(True)
+                self.log_msg.emit(f"Server running at https://{socket.gethostname()}.local:{self.port}")
                 self.socketio.run(self.app, host='0.0.0.0', port=self.port, 
                                  ssl_context=(cert, key), allow_unsafe_werkzeug=True)
             except Exception as e:

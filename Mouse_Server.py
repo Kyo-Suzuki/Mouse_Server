@@ -66,17 +66,18 @@ def register_self_to_firewall():
         app_name = "MouseServer (Auto)"
         
         # すでに登録されているかチェック
-        check_cmd = f'powershell -Command "Get-NetFirewallRule -DisplayName \'{app_name}\' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty DisplayName"'
-        result = subprocess.run(check_cmd, shell=True, capture_output=True, text=True)
+        check_cmd = ['powershell', '-NonInteractive', '-NoProfile', '-Command', 
+                     f"Get-NetFirewallRule -DisplayName '{app_name}' -ErrorAction SilentlyContinue"]
+        result = subprocess.run(check_cmd, capture_output=True, text=True)
         
         if not result.stdout.strip():
-            # 未登録なら登録を試みる
-            add_cmd = f'powershell -Command "Start-Process powershell -ArgumentList \'-Command New-NetFirewallRule -DisplayName \\\'{app_name}\\\' -Direction Inbound -Action Allow -Protocol TCP -LocalPort Any -Program \\\'{exe_path}\\\' -Profile Any\' -Verb RunAs"'
-            subprocess.run(add_cmd, shell=True)
-            
-            # 再チェック
-            result_after = subprocess.run(check_cmd, shell=True, capture_output=True, text=True)
-            return bool(result_after.stdout.strip())
+            # 未登録なら直接登録
+            add_cmd = [
+                "powershell", "-NonInteractive", "-NoProfile", "-Command",
+                f"New-NetFirewallRule -DisplayName '{app_name}' -Direction Inbound -Action Allow -Protocol TCP -LocalPort Any -Program '{exe_path}' -Profile Any"
+            ]
+            subprocess.run(add_cmd, capture_output=True, text=True, check=True)
+            return True
         return True
     except Exception as e:
         print(f"Firewall registration failed: {e}")

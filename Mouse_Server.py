@@ -125,8 +125,20 @@ class ServerManager(QObject):
         @self.socketio.on('connect')
         def handle_connect():
             ip = request.remote_addr
-            self.connected_ips[request.sid] = ip
-            self.log_msg.emit(f"🔌 Connected: {ip}")
+            ua = request.headers.get('User-Agent', 'Unknown')
+            # User-Agentを簡略化（例: "Mozilla/5.0...Android 13..." -> "Android"）
+            browser_info = "Other"
+            if "Android" in ua: browser_info = "Android"
+            elif "iPhone" in ua: browser_info = "iPhone"
+            elif "Windows" in ua: browser_info = "Windows"
+            elif "Macintosh" in ua: browser_info = "Mac"
+            
+            self.connected_ips[request.sid] = {
+                'ip': ip,
+                'info': browser_info,
+                'time': time.strftime('%H:%M:%S')
+            }
+            self.log_msg.emit(f"🔌 Connected: {ip} ({browser_info})")
             self.update_ui_clients()
 
         @self.socketio.on('disconnect')
@@ -220,7 +232,7 @@ class ServerManager(QObject):
             except: pass
 
     def update_ui_clients(self):
-        self.clients_updated.emit(list(set(self.connected_ips.values())))
+        self.clients_updated.emit(list(self.connected_ips.values()))
 
     def start_server(self, port):
         if self.is_running: return
@@ -358,17 +370,31 @@ class MainWindow(QMainWindow):
                 background: white; selection-background-color: #007bff;
             }
             QFrame#card { background: white; border-radius: 12px; border: 1px solid #edf2f7; }
+
+            /* モダンなスクロールバー */
+            QScrollBar:vertical {
+                border: none; background: transparent; width: 8px; margin: 0px;
+            }
+            QScrollBar::handle:vertical {
+                background: #cbd5e0; min-height: 20px; border-radius: 4px;
+            }
+            QScrollBar::handle:vertical:hover {
+                background: #a0aec0;
+            }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+                height: 0px;
+            }
         """)
 
         central = QWidget()
         self.setCentralWidget(central)
         root_layout = QVBoxLayout(central)
-        root_layout.setContentsMargins(20, 20, 20, 20)
+        root_layout.setContentsMargins(8, 8, 8, 8) # マージンを大幅に削減
 
         container = QWidget()
         container.setObjectName("mainContainer")
         layout = QVBoxLayout(container)
-        layout.setContentsMargins(25, 25, 25, 25)
+        layout.setContentsMargins(5, 5, 5, 5) # 内側のマージンも削減
         root_layout.addWidget(container)
 
         self.tabs = QTabWidget()
@@ -444,10 +470,23 @@ class MainWindow(QMainWindow):
         # --- ログタブ ---
         self.tab_log = QWidget()
         log_layout = QVBoxLayout(self.tab_log)
+        log_layout.setContentsMargins(10, 10, 10, 10)
         
         self.log_area = QTextEdit()
         self.log_area.setReadOnly(True)
-        self.log_area.setStyleSheet("background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 11px;")
+        # ライトモードのデザイン（モダンなスクロールバーは維持）
+        self.log_area.setStyleSheet("""
+            QTextEdit {
+                background-color: #f8fafc; 
+                color: #2d3748; 
+                border: 1px solid #e2e8f0;
+                border-radius: 10px; 
+                padding: 10px;
+                font-family: 'Consolas', 'Courier New', monospace;
+                font-size: 11px;
+                line-height: 1.4;
+            }
+        """)
         log_layout.addWidget(self.log_area)
 
         self.tabs.addTab(self.tab_dash, "ダッシュボード")
@@ -527,9 +566,16 @@ class MainWindow(QMainWindow):
         self.port_input.setEnabled(True)
         self.btn_toggle.setStyle(self.btn_toggle.style())
 
-    def update_client_list(self, ips):
-        self.card_clients.value_label.setText(str(len(ips)))
-        self.client_list.setText(", ".join(ips) if ips else "なし")
+    def update_client_list(self, clients):
+        self.card_clients.value_label.setText(str(len(clients)))
+        if not clients:
+            self.client_list.setText("なし")
+            return
+        
+        lines = []
+        for c in clients:
+            lines.append(f"• {c['ip']}  [{c['info']}]  ({c['time']})")
+        self.client_list.setText("\n".join(lines))
 
     def update_monitor_info(self, count):
         self.card_monitors.value_label.setText(str(count))
@@ -553,5 +599,6 @@ if __name__ == '__main__':
     qt_app = QApplication(sys.argv)
     qt_app.setQuitOnLastWindowClosed(False)
     window = MainWindow()
-    window.show()
+    # 起動時にはウィンドウを表示せず常駐させる
+    # window.show() 
     sys.exit(qt_app.exec())

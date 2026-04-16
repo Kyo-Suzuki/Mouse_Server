@@ -403,7 +403,7 @@ class MainWindow(QMainWindow):
         # --- ダッシュボードタブ ---
         self.tab_dash = QWidget()
         dash_layout = QVBoxLayout(self.tab_dash)
-        dash_layout.setContentsMargins(0, 10, 0, 0)
+        dash_layout.setContentsMargins(18, 18, 18, 18) # 内部にゆとりを追加
 
         header = QHBoxLayout()
         admin_label = QLabel("ADMIN" if is_admin() else "USER")
@@ -470,7 +470,7 @@ class MainWindow(QMainWindow):
         # --- ログタブ ---
         self.tab_log = QWidget()
         log_layout = QVBoxLayout(self.tab_log)
-        log_layout.setContentsMargins(10, 10, 10, 10)
+        log_layout.setContentsMargins(12, 12, 12, 12) # ログ周りにも余白を追加
         
         self.log_area = QTextEdit()
         self.log_area.setReadOnly(True)

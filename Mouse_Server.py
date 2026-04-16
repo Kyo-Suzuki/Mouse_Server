@@ -33,10 +33,22 @@ from PySide6.QtGui import QIcon, QAction, QPixmap, QColor, QFont, QClipboard
 # ==========================================
 # 定数・初期設定
 # ==========================================
-def resource_path(relative_path):
-    if hasattr(sys, '_MEIPASS'):
-        return os.path.join(sys._MEIPASS, relative_path)
-    return os.path.join(os.path.abspath("."), relative_path)
+CONFIG_FILE = resource_path('config.json')
+
+def load_config():
+    default_config = {"port": 5000}
+    try:
+        if os.path.exists(CONFIG_FILE):
+            with open(CONFIG_FILE, 'r') as f:
+                return {**default_config, **json.load(f)}
+    except: pass
+    return default_config
+
+def save_config(config):
+    try:
+        with open(CONFIG_FILE, 'w') as f:
+            json.dump(config, f)
+    except: pass
 
 def load_version():
     try:
@@ -231,6 +243,9 @@ class ServerManager(QObject):
 
     def stop_server(self):
         if not self.is_running: return
+        try:
+            self.socketio.stop()
+        except: pass
         self.is_running = False
         self.status_changed.emit(False)
         self.log_msg.emit("⏹️ Server Stopped")
@@ -307,21 +322,25 @@ def monitor_watcher_thread(signal_emitter):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
+        self.config = load_config()
         self.server = ServerManager()
         self.setWindowTitle("Mouse Server")
-        self.setMinimumSize(450, 600)
+        self.setMinimumSize(450, 650)
         self.setup_ui()
         self.setup_tray()
         self.setup_connections()
         
         self.update_monitor_info(1)
         threading.Thread(target=monitor_watcher_thread, args=(self.server.monitor_updated,), daemon=True).start()
+        # 初回起動は設定されたポートを使用
         QTimer.singleShot(100, self.toggle_server)
 
     def setup_ui(self):
         self.setStyleSheet("""
             QMainWindow { background-color: #f5f7fa; }
-            QWidget#mainContainer { background-color: #ffffff; border-radius: 15px; }
+            QTabWidget::pane { border: none; background: #ffffff; border-radius: 15px; }
+            QTabBar::tab { background: #edf2f7; color: #718096; padding: 12px 25px; border-top-left-radius: 10px; border-top-right-radius: 10px; margin-right: 2px; font-weight: bold; }
+            QTabBar::tab:selected { background: #ffffff; color: #007bff; border-bottom: 3px solid #007bff; }
             QLabel { color: #333; font-family: 'Segoe UI', sans-serif; }
             QPushButton { 
                 border-radius: 8px; font-weight: bold; padding: 10px; 
@@ -331,6 +350,7 @@ class MainWindow(QMainWindow):
             QPushButton#btnPrimary { background-color: #007bff; color: white; }
             QPushButton#btnPrimary:hover { background-color: #0056b3; }
             QPushButton#btnStop { background-color: #ff4757; color: white; }
+            QPushButton#btnExit { background-color: #1a202c; color: white; }
             QLineEdit { 
                 padding: 8px; border: 2px solid #e0e6ed; border-radius: 8px; 
                 background: white; selection-background-color: #007bff;
@@ -375,7 +395,7 @@ class MainWindow(QMainWindow):
         port_card.setObjectName("card")
         port_layout = QHBoxLayout(port_card)
         port_layout.addWidget(QLabel("ポート番号:"))
-        self.port_input = QLineEdit("5000")
+        self.port_input = QLineEdit(str(self.config['port']))
         self.port_input.setFixedWidth(80)
         self.port_input.setAlignment(Qt.AlignCenter)
         port_layout.addWidget(self.port_input)
@@ -411,6 +431,12 @@ class MainWindow(QMainWindow):
         self.client_list = QLabel("なし")
         self.client_list.setStyleSheet("color: #718096; font-size: 12px;")
         dash_layout.addWidget(self.client_list)
+        dash_layout.addStretch()
+
+        self.btn_exit = QPushButton("アプリを完全に終了")
+        self.btn_exit.setObjectName("btnExit")
+        self.btn_exit.clicked.connect(QApplication.instance().quit)
+        dash_layout.addWidget(self.btn_exit)
         dash_layout.addStretch()
 
         # --- ログタブ ---
@@ -470,7 +496,11 @@ class MainWindow(QMainWindow):
     def toggle_server(self):
         if self.server.is_running: self.server.stop_server()
         else:
-            try: self.server.start_server(int(self.port_input.text()))
+            try: 
+                port = int(self.port_input.text())
+                self.config['port'] = port
+                save_config(self.config)
+                self.server.start_server(port)
             except: self.append_log("❌ Invalid Port")
 
     def on_status_changed(self, running):

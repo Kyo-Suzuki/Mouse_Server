@@ -67,6 +67,7 @@ def register_self_to_firewall(log_callback=None):
         exe_path = os.path.abspath(sys.executable)
         app_name = "MouseServer"
         
+        # 画面を表示させないための設定
         startupinfo = subprocess.STARTUPINFO()
         startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         startupinfo.wShowWindow = 0 
@@ -79,7 +80,7 @@ def register_self_to_firewall(log_callback=None):
             if log_callback: log_callback("Adding firewall rule (Admin approval required)...")
             
             add_cmd = [
-                "powershell", "-NonInteractive", "-NoProfile", "-WindowStyle", "Hidden", "-Command",
+                "powershell", '-NonInteractive', '-NoProfile', '-WindowStyle', 'Hidden', '-Command',
                 f"New-NetFirewallRule -DisplayName '{app_name}' -Direction Inbound -Action Allow -Protocol TCP -LocalPort Any -Program '{exe_path}' -Profile Any"
             ]
             subprocess.run(add_cmd, capture_output=True, text=True, check=True, startupinfo=startupinfo, creationflags=subprocess.CREATE_NO_WINDOW)
@@ -89,6 +90,7 @@ def register_self_to_firewall(log_callback=None):
         return True
     except Exception as e:
         if log_callback: log_callback(f"Firewall registration failed: {e}")
+        else: print(f"Firewall registration failed: {e}")
     return False
 
 def load_version():
@@ -387,13 +389,14 @@ class MainWindow(QMainWindow):
         if not os.path.exists(CONFIG_FILE):
             save_config(self.config)
         
+        self.server = ServerManager()
+        
         # 登録フラグがFalseまたは存在しない場合のみ登録処理を実行
         if not self.config.get("firewall_registered", False):
-            if register_self_to_firewall():
+            if register_self_to_firewall(log_callback=lambda msg: self.server.log_msg.emit(msg)):
                 self.config["firewall_registered"] = True
                 save_config(self.config)
 
-        self.server = ServerManager()
         self.setWindowTitle("Mouse Server")
         self.setMinimumSize(450, 650)
         self.setup_ui()

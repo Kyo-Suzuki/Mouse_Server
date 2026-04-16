@@ -375,6 +375,11 @@ class MainWindow(QMainWindow):
                 padding: 8px; border: 2px solid #e0e6ed; border-radius: 8px; 
                 background: white; selection-background-color: #007bff;
             }
+            QLineEdit:disabled { background-color: #f7fafc; color: #a0aec0; }
+            QLineEdit[error="true"] { border: 2px solid #ff4757; }
+            
+            QPushButton:disabled { background-color: #a0aec0; color: #f7fafc; }
+            
             QFrame#card { background: white; border-radius: 12px; border: 1px solid #edf2f7; }
 
             /* モダンなスクロールバー */
@@ -432,7 +437,8 @@ class MainWindow(QMainWindow):
         self.port_input = QLineEdit(str(self.config['port']))
         self.port_input.setFixedWidth(80)
         self.port_input.setAlignment(Qt.AlignCenter)
-        self.port_input.setValidator(QIntValidator(1, 65535)) # 数字のみ、1-65535に制限
+        self.port_input.setValidator(QIntValidator(1, 65535))
+        self.port_input.textChanged.connect(self.validate_port)
         port_layout.addWidget(self.port_input)
         port_layout.addStretch()
         self.btn_toggle = QPushButton("サーバー起動")
@@ -577,6 +583,21 @@ class MainWindow(QMainWindow):
         # ポート入力は常に有効（次回保存用）
         self.port_input.setEnabled(True)
         self.btn_toggle.setStyle(self.btn_toggle.style())
+        self.validate_port() # 状態更新
+
+    def validate_port(self):
+        text = self.port_input.text()
+        is_valid = False
+        try:
+            port = int(text)
+            if 1 <= port <= 65535:
+                is_valid = True
+        except: pass
+        
+        self.btn_toggle.setEnabled(is_valid)
+        self.port_input.setProperty("error", not is_valid)
+        self.port_input.style().unpolish(self.port_input)
+        self.port_input.style().polish(self.port_input)
 
     def update_client_list(self, clients):
         self.card_clients.value_label.setText(str(len(clients)))

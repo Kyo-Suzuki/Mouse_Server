@@ -56,8 +56,8 @@ def save_config(config):
     except Exception as e:
         print(f"Save config error: {e}")
 
-def register_self_to_firewall():
-    """Windowsファイアウォールに登録する（初回のみ）"""
+def register_self_to_firewall(log_callback=None):
+    """Windowsファイアウォールに登録する（パスの不一致もチェック）"""
     if not getattr(sys, 'frozen', False):
         return False
     
@@ -70,20 +70,36 @@ def register_self_to_firewall():
         startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         startupinfo.wShowWindow = 0 
         
+        # 既存ルールの「プログラムパス」を取得して比較する
         check_cmd = ['powershell', '-NonInteractive', '-NoProfile', '-Command', 
-                     f"Get-NetFirewallRule -DisplayName '{app_name}' -ErrorAction SilentlyContinue"]
+                     f"Get-NetFirewallRule -DisplayName '{app_name}' -ErrorAction SilentlyContinue | Get-NetFirewallApplicationFilter | Select-Object -ExpandProperty Program"]
         result = subprocess.run(check_cmd, capture_output=True, text=True, startupinfo=startupinfo, creationflags=subprocess.CREATE_NO_WINDOW)
         
-        if not result.stdout.strip():
+        existing_path = result.stdout.strip()
+        
+        # ルールがない、またはパスが自分と違う場合
+        if not existing_path or existing_path.lower() != exe_path.lower():
+            if log_callback: log_callback("Updating firewall rules...")
+            
+            # 古いルールがあれば削除
+            if existing_path:
+                remove_cmd = ['powershell', '-NonInteractive', '-NoProfile', '-Command', 
+                             f"Remove-NetFirewallRule -DisplayName '{app_name}' -ErrorAction SilentlyContinue"]
+                subprocess.run(remove_cmd, startupinfo=startupinfo, creationflags=subprocess.CREATE_NO_WINDOW)
+
+            # 新しいパスで登録
             add_cmd = [
                 "powershell", '-NonInteractive', '-NoProfile', '-WindowStyle', 'Hidden', '-Command',
                 f"New-NetFirewallRule -DisplayName '{app_name}' -Direction Inbound -Action Allow -Protocol TCP -LocalPort Any -Program '{exe_path}' -Profile Any"
             ]
             subprocess.run(add_cmd, capture_output=True, text=True, check=True, startupinfo=startupinfo, creationflags=subprocess.CREATE_NO_WINDOW)
+            
+            if log_callback: log_callback("Firewall rules updated.")
             return True
         return True
-    except Exception:
-        return False
+    except Exception as e:
+        if log_callback: log_callback(f"Firewall update failed: {e}")
+    return False
 
 def load_version():
     try:

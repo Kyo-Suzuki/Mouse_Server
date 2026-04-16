@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QTextEdit, QVBoxLayout
                              QPushButton, QLineEdit, QFrame, QScrollArea, QSizePolicy,
                              QTabWidget)
 from PySide6.QtCore import Qt, Signal, QObject, Slot, QTimer
-from PySide6.QtGui import QIcon, QAction, QPixmap, QColor, QFont, QClipboard
+from PySide6.QtGui import QIcon, QAction, QPixmap, QColor, QFont, QClipboard, QIntValidator
 
 def resource_path(relative_path):
     if hasattr(sys, '_MEIPASS'):
@@ -430,6 +430,7 @@ class MainWindow(QMainWindow):
         self.port_input = QLineEdit(str(self.config['port']))
         self.port_input.setFixedWidth(80)
         self.port_input.setAlignment(Qt.AlignCenter)
+        self.port_input.setValidator(QIntValidator(1, 65535)) # 数字のみ、1-65535に制限
         port_layout.addWidget(self.port_input)
         port_layout.addStretch()
         self.btn_toggle = QPushButton("サーバー起動")
@@ -543,14 +544,19 @@ class MainWindow(QMainWindow):
             # サーバー起動中にボタンが押された＝「設定を保存して終了」
             try:
                 port = int(self.port_input.text())
-                self.config['port'] = port
-                save_config(self.config)
+                if 1 <= port <= 65535:
+                    self.config['port'] = port
+                    save_config(self.config)
             except: pass
             QApplication.instance().quit()
         else:
             # サーバー停止中にボタンが押された＝「サーバー起動」
             try:
                 port = int(self.port_input.text())
+                if not (1 <= port <= 65535):
+                    self.append_log("Invalid Port Range (1-65535)")
+                    return
+                
                 self.config['port'] = port
                 save_config(self.config)
                 self.server.start_server(port)

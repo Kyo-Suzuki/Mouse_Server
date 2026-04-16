@@ -35,7 +35,8 @@ def resource_path(relative_path):
         return os.path.join(sys._MEIPASS, relative_path)
     return os.path.join(os.path.abspath("."), relative_path)
 
-CONFIG_FILE = resource_path('config.json')
+# 実行ファイルと同じディレクトリの config.json を指す
+CONFIG_FILE = os.path.join(os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else __file__), 'config.json')
 
 def load_config():
     default_config = {"port": 5000, "firewall_registered": False}
@@ -44,14 +45,16 @@ def load_config():
             with open(CONFIG_FILE, 'r') as f:
                 data = json.load(f)
                 return {**default_config, **data}
-    except: pass
+    except Exception as e:
+        print(f"Load config error: {e}")
     return default_config
 
 def save_config(config):
     try:
         with open(CONFIG_FILE, 'w') as f:
             json.dump(config, f, indent=4)
-    except: pass
+    except Exception as e:
+        print(f"Save config error: {e}")
 
 def register_self_to_firewall():
     """Windowsファイアウォールに自分自身（EXE）を登録する（初回のみ）"""

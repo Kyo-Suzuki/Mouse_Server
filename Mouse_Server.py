@@ -249,25 +249,56 @@ class INPUT_I(ctypes.Union):
 class INPUT(ctypes.Structure):
     _fields_ = [("type", ctypes.c_ulong), ("ii", INPUT_I)]
 
+# --- Monitor Detection (Fallback logic) ---
+def get_monitor_count():
+    try:
+        pythoncom.CoInitialize()
+        c = wmi.WMI(namespace="root\\wmi")
+        return len(c.WmiMonitorDescriptorMethods())
+    except:
+        return 1
+    finally:
+        pythoncom.CoUninitialize()
+
 cached_monitor_count = 1
+
 def monitor_watcher_thread(signal_emitter):
     global cached_monitor_count
+    # 初回取得
+    cached_monitor_count = get_monitor_count()
+    signal_emitter.emit(cached_monitor_count)
+    
     pythoncom.CoInitialize()
     try:
         c = wmi.WMI(namespace="root\\wmi")
         creation_watcher = c.watch_for(notification_type="Creation", wmi_class="WmiMonitorDescriptorMethods")
         deletion_watcher = c.watch_for(notification_type="Deletion", wmi_class="WmiMonitorDescriptorMethods")
+        
         while True:
+            # WMIイベント待機 (短めのタイムアウトで定期的に強制リフレッシュも兼ねる)
             try:
-                creation_watcher(timeout_ms=1000)
+                creation_watcher(timeout_ms=2000)
             except wmi.x_wmi_timed_out:
-                try: deletion_watcher(timeout_ms=100)
-                except wmi.x_wmi_timed_out: continue
+                try:
+                    deletion_watcher(timeout_ms=500)
+                except wmi.x_wmi_timed_out:
+                    pass
             
-            cached_monitor_count = len(c.WmiMonitorDescriptorMethods())
-            signal_emitter.emit(cached_monitor_count)
-    except: pass
-    finally: pythoncom.CoUninitialize()
+            # イベントがあった、またはタイムアウト後の定期チェック
+            new_count = get_monitor_count()
+            if new_count != cached_monitor_count:
+                cached_monitor_count = new_count
+                signal_emitter.emit(cached_monitor_count)
+    except:
+        # 万が一スレッドが失敗した場合は定期ポーリングに切り替え
+        while True:
+            time.sleep(5)
+            new_count = get_monitor_count()
+            if new_count != cached_monitor_count:
+                cached_monitor_count = new_count
+                signal_emitter.emit(cached_monitor_count)
+    finally:
+        pythoncom.CoUninitialize()
 
 # ==========================================
 # GUI (MainWindow)
@@ -328,12 +359,8 @@ class MainWindow(QMainWindow):
         layout.addLayout(header)
 
         title = QLabel("Mouse Server")
-        title.setStyleSheet("font-size: 24px; font-weight: 800; color: #1a202c; margin-top: 10px;")
+        title.setStyleSheet("font-size: 24px; font-weight: 800; color: #1a202c; margin-top: 10px; margin-bottom: 20px;")
         layout.addWidget(title)
-        
-        status_sub = QLabel("スマートフォンをPCマウスに変える")
-        status_sub.setStyleSheet("color: #718096; font-size: 13px; margin-bottom: 20px;")
-        layout.addWidget(status_sub)
 
         port_card = QFrame()
         port_card.setObjectName("card")

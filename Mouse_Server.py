@@ -370,7 +370,8 @@ class MainWindow(QMainWindow):
             QPushButton#btnPrimary { background-color: #007bff; color: white; }
             QPushButton#btnPrimary:hover { background-color: #0056b3; }
             QPushButton#btnStop { background-color: #ff4757; color: white; }
-            QPushButton#btnExit { background-color: #1a202c; color: white; }
+            QPushButton#btnExit { background-color: #ff4757; color: white; }
+            QPushButton#btnExit:hover { background-color: #e84118; }
             QLineEdit { 
                 padding: 8px; border: 2px solid #e0e6ed; border-radius: 8px; 
                 background: white; selection-background-color: #007bff;
@@ -574,7 +575,7 @@ class MainWindow(QMainWindow):
     def on_status_changed(self, running):
         if running:
             self.btn_toggle.setText("設定を保存して終了")
-            self.btn_toggle.setObjectName("btnExit") # 終了と同じ色
+            self.btn_toggle.setObjectName("btnPrimary")
             self.url_text.setText(f"https://{socket.gethostname()}.local:{self.server.port}")
         else:
             self.btn_toggle.setText("サーバー起動")

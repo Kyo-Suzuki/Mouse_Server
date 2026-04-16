@@ -372,7 +372,11 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.config = load_config()
         
-        # 初回起動時にファイアウォール登録を試みる
+        # config.jsonが存在しない場合はこの時点でデフォルト値で保存する
+        if not os.path.exists(CONFIG_FILE):
+            save_config(self.config)
+        
+        # 登録フラグがFalseまたは存在しない場合のみ登録処理を実行
         if not self.config.get("firewall_registered", False):
             if register_self_to_firewall():
                 self.config["firewall_registered"] = True

@@ -25,7 +25,8 @@ from flask import Flask, render_template, request, jsonify, make_response, send_
 from flask_socketio import SocketIO, emit
 from PySide6.QtWidgets import (QApplication, QMainWindow, QTextEdit, QVBoxLayout, 
                              QWidget, QLabel, QSystemTrayIcon, QMenu, QHBoxLayout,
-                             QPushButton, QLineEdit, QFrame, QScrollArea, QSizePolicy)
+                             QPushButton, QLineEdit, QFrame, QScrollArea, QSizePolicy,
+                             QTabWidget)
 from PySide6.QtCore import Qt, Signal, QObject, Slot, QTimer
 from PySide6.QtGui import QIcon, QAction, QPixmap, QColor, QFont, QClipboard
 
@@ -348,6 +349,14 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(25, 25, 25, 25)
         root_layout.addWidget(container)
 
+        self.tabs = QTabWidget()
+        layout.addWidget(self.tabs)
+
+        # --- ダッシュボードタブ ---
+        self.tab_dash = QWidget()
+        dash_layout = QVBoxLayout(self.tab_dash)
+        dash_layout.setContentsMargins(0, 10, 0, 0)
+
         header = QHBoxLayout()
         admin_label = QLabel("ADMIN" if is_admin() else "USER")
         admin_label.setStyleSheet(f"background: {'#ff4757' if is_admin() else '#48c0b0'}; color: white; padding: 2px 8px; border-radius: 10px; font-size: 10px; font-weight: bold;")
@@ -356,11 +365,11 @@ class MainWindow(QMainWindow):
         header.addWidget(admin_label)
         header.addStretch()
         header.addWidget(version_label)
-        layout.addLayout(header)
+        dash_layout.addLayout(header)
 
         title = QLabel("Mouse Server")
         title.setStyleSheet("font-size: 24px; font-weight: 800; color: #1a202c; margin-top: 10px; margin-bottom: 20px;")
-        layout.addWidget(title)
+        dash_layout.addWidget(title)
 
         port_card = QFrame()
         port_card.setObjectName("card")
@@ -375,14 +384,14 @@ class MainWindow(QMainWindow):
         self.btn_toggle.setObjectName("btnPrimary")
         self.btn_toggle.setFixedWidth(120)
         port_layout.addWidget(self.btn_toggle)
-        layout.addWidget(port_card)
+        dash_layout.addWidget(port_card)
 
         status_grid = QHBoxLayout()
         self.card_clients = self.create_status_card("接続中", "0")
         self.card_monitors = self.create_status_card("モニター", "1")
         status_grid.addWidget(self.card_clients)
         status_grid.addWidget(self.card_monitors)
-        layout.addLayout(status_grid)
+        dash_layout.addLayout(status_grid)
 
         self.url_card = QFrame()
         self.url_card.setObjectName("card")
@@ -393,35 +402,30 @@ class MainWindow(QMainWindow):
         btn_copy = QPushButton("URLをコピー")
         url_layout.addWidget(self.url_text)
         url_layout.addWidget(btn_copy)
-        layout.addWidget(self.url_card)
+        dash_layout.addWidget(self.url_card)
         btn_copy.clicked.connect(self.copy_url)
 
         client_title = QLabel("接続中のデバイス")
         client_title.setStyleSheet("font-weight: bold; color: #4a5568; margin-top: 15px;")
-        layout.addWidget(client_title)
+        dash_layout.addWidget(client_title)
         self.client_list = QLabel("なし")
         self.client_list.setStyleSheet("color: #718096; font-size: 12px;")
-        layout.addWidget(self.client_list)
+        dash_layout.addWidget(self.client_list)
+        dash_layout.addStretch()
 
-        log_header = QHBoxLayout()
-        log_title = QLabel("システムログ")
-        log_title.setStyleSheet("font-size: 12px; font-weight: bold; color: #a0aec0;")
-        self.btn_log_toggle = QPushButton("表示")
-        self.btn_log_toggle.setFixedSize(50, 25)
-        log_header.addWidget(log_title)
-        log_header.addStretch()
-        log_header.addWidget(self.btn_log_toggle)
-        layout.addLayout(log_header)
-
+        # --- ログタブ ---
+        self.tab_log = QWidget()
+        log_layout = QVBoxLayout(self.tab_log)
+        
         self.log_area = QTextEdit()
         self.log_area.setReadOnly(True)
-        self.log_area.setVisible(False)
         self.log_area.setStyleSheet("background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 11px;")
-        layout.addWidget(self.log_area)
+        log_layout.addWidget(self.log_area)
 
-        layout.addStretch()
+        self.tabs.addTab(self.tab_dash, "ダッシュボード")
+        self.tabs.addTab(self.tab_log, "システムログ")
+
         self.btn_toggle.clicked.connect(self.toggle_server)
-        self.btn_log_toggle.clicked.connect(self.toggle_log_vis)
 
     def setup_tray(self):
         self.tray_icon = QSystemTrayIcon(self)
@@ -495,9 +499,6 @@ class MainWindow(QMainWindow):
             QApplication.clipboard().setText(url)
             self.append_log("📋 URL copied")
 
-    def toggle_log_vis(self):
-        self.log_area.setVisible(not self.log_area.isVisible())
-        self.btn_log_toggle.setText("隠す" if self.log_area.isVisible() else "表示")
 
     def append_log(self, text):
         self.log_area.append(f"[{time.strftime('%H:%M:%S')}] {text}")

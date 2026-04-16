@@ -138,13 +138,16 @@ class ServerManager(QObject):
                 'info': browser_info,
                 'time': time.strftime('%H:%M:%S')
             }
-            self.log_msg.emit(f"🔌 Connected: {ip} ({browser_info})")
+            self.log_msg.emit(f"Connected: {ip} ({browser_info})")
             self.update_ui_clients()
 
         @self.socketio.on('disconnect')
         def handle_disconnect():
-            ip = self.connected_ips.pop(request.sid, "Unknown")
-            self.log_msg.emit(f"🚪 Disconnected: {ip}")
+            client_data = self.connected_ips.pop(request.sid, None)
+            if isinstance(client_data, dict):
+                self.log_msg.emit(f"Disconnected: {client_data['ip']} ({client_data['info']})")
+            else:
+                self.log_msg.emit(f"Disconnected: Unknown")
             self.update_ui_clients()
 
         @self.socketio.on('move')
@@ -158,7 +161,7 @@ class ServerManager(QObject):
         def handle_mouse_down(data):
             try:
                 btn = data.get('button', 'left')
-                flag = 0x0002 if btn == 'left' else 0x0008
+                flag = {'left': 0x0002, 'right': 0x0008, 'middle': 0x0020}.get(btn, 0x0002)
                 ctypes.windll.user32.mouse_event(flag, 0, 0, 0, 0)
             except: pass
 
@@ -166,7 +169,7 @@ class ServerManager(QObject):
         def handle_mouse_up(data):
             try:
                 btn = data.get('button', 'left')
-                flag = 0x0004 if btn == 'left' else 0x0010
+                flag = {'left': 0x0004, 'right': 0x0010, 'middle': 0x0040}.get(btn, 0x0004)
                 ctypes.windll.user32.mouse_event(flag, 0, 0, 0, 0)
             except: pass
 
@@ -175,6 +178,7 @@ class ServerManager(QObject):
             try:
                 btn = data.get('button', 'left')
                 double = data.get('double', False)
+                
                 flags = {'left': (0x0002, 0x0004), 'right': (0x0008, 0x0010), 'middle': (0x0020, 0x0040)}.get(btn, (0x0002, 0x0004))
                 ctypes.windll.user32.mouse_event(flags[0], 0, 0, 0, 0)
                 ctypes.windll.user32.mouse_event(flags[1], 0, 0, 0, 0)
@@ -200,7 +204,7 @@ class ServerManager(QObject):
                 if text:
                     pyperclip.copy(text)
                     pyautogui.hotkey('ctrl', 'v')
-                    self.log_msg.emit(f"⌨️ Pasted text: {text[:20]}...")
+                    self.log_msg.emit(f"Pasted text: {text[:20]}...")
             except: pass
 
         @self.socketio.on('key')
@@ -223,7 +227,7 @@ class ServerManager(QObject):
                 if action == 'display_switch':
                     mode = data.get('mode', 'extend')
                     subprocess.run(['DisplaySwitch.exe', f'/{mode}'], shell=True)
-                    self.log_msg.emit(f"🖥️ DisplaySwitch: {mode}")
+                    self.log_msg.emit(f"DisplaySwitch: {mode}")
                 elif action == 'key':
                     key = data.get('key', '')
                     if key:
@@ -239,7 +243,7 @@ class ServerManager(QObject):
         self.port = port
         cert, key = resource_path('cert.pem'), resource_path('key.pem')
         if not os.path.exists(cert) or not os.path.exists(key):
-            self.log_msg.emit("❌ SSL Files Missing!")
+            self.log_msg.emit("SSL Files Missing!")
             return
 
         def run():
@@ -249,7 +253,7 @@ class ServerManager(QObject):
                 self.socketio.run(self.app, host='0.0.0.0', port=self.port, 
                                  ssl_context=(cert, key), allow_unsafe_werkzeug=True)
             except Exception as e:
-                self.log_msg.emit(f"❌ Server Error: {e}")
+                self.log_msg.emit(f"Server Error: {e}")
                 self.stop_server()
 
         self.server_thread = threading.Thread(target=run, daemon=True)
@@ -262,7 +266,7 @@ class ServerManager(QObject):
         except: pass
         self.is_running = False
         self.status_changed.emit(False)
-        self.log_msg.emit("⏹️ Server Stopped")
+        self.log_msg.emit("Server Stopped")
 
 # --- Mouse/Monitor Utils ---
 def fast_move_relative(dx, dy):
@@ -550,8 +554,8 @@ class MainWindow(QMainWindow):
                 self.config['port'] = port
                 save_config(self.config)
                 self.server.start_server(port)
-            except: 
-                self.append_log("❌ Invalid Port")
+            except:
+                self.append_log("Invalid Port")
 
     def on_status_changed(self, running):
         if running:
@@ -579,12 +583,13 @@ class MainWindow(QMainWindow):
 
     def update_monitor_info(self, count):
         self.card_monitors.value_label.setText(str(count))
+        self.append_log(f"Monitor count changed: {count}")
 
     def copy_url(self):
         url = self.url_text.text()
         if url != "---":
             QApplication.clipboard().setText(url)
-            self.append_log("📋 URL copied")
+            self.append_log("URL copied")
 
 
     def append_log(self, text):

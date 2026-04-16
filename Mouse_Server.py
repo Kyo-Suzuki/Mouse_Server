@@ -56,31 +56,39 @@ def save_config(config):
     except Exception as e:
         print(f"Save config error: {e}")
 
-def register_self_to_firewall():
-    """Windowsファイアウォールに自分自身（EXE）を登録する（初回のみ）"""
+def register_self_to_firewall(log_callback=None):
+    """Windowsファイアウォールに登録し、進捗をログに出す"""
     if not getattr(sys, 'frozen', False):
         return False
     
     try:
-        exe_path = os.path.abspath(sys.executable)
-        app_name = "MouseServer (Auto)"
+        if log_callback: log_callback("Checking firewall rules...")
         
-        # すでに登録されているかチェック
+        exe_path = os.path.abspath(sys.executable)
+        app_name = "MouseServer"
+        
+        startupinfo = subprocess.STARTUPINFO()
+        startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startupinfo.wShowWindow = 0 
+        
         check_cmd = ['powershell', '-NonInteractive', '-NoProfile', '-Command', 
                      f"Get-NetFirewallRule -DisplayName '{app_name}' -ErrorAction SilentlyContinue"]
-        result = subprocess.run(check_cmd, capture_output=True, text=True)
+        result = subprocess.run(check_cmd, capture_output=True, text=True, startupinfo=startupinfo, creationflags=subprocess.CREATE_NO_WINDOW)
         
         if not result.stdout.strip():
-            # 未登録なら直接登録
+            if log_callback: log_callback("Adding firewall rule (Admin approval required)...")
+            
             add_cmd = [
-                "powershell", "-NonInteractive", "-NoProfile", "-Command",
+                "powershell", "-NonInteractive", "-NoProfile", "-WindowStyle", "Hidden", "-Command",
                 f"New-NetFirewallRule -DisplayName '{app_name}' -Direction Inbound -Action Allow -Protocol TCP -LocalPort Any -Program '{exe_path}' -Profile Any"
             ]
-            subprocess.run(add_cmd, capture_output=True, text=True, check=True)
+            subprocess.run(add_cmd, capture_output=True, text=True, check=True, startupinfo=startupinfo, creationflags=subprocess.CREATE_NO_WINDOW)
+            
+            if log_callback: log_callback("Firewall registration completed.")
             return True
         return True
     except Exception as e:
-        print(f"Firewall registration failed: {e}")
+        if log_callback: log_callback(f"Firewall registration failed: {e}")
     return False
 
 def load_version():

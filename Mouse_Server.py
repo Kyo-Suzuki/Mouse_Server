@@ -442,6 +442,12 @@ class MainWindow(QMainWindow):
         self.port_input.textChanged.connect(self.validate_port)
         port_layout.addWidget(self.port_input)
         port_layout.addStretch()
+        
+        self.btn_default_port = QPushButton("デフォルト")
+        self.btn_default_port.setFixedWidth(80)
+        self.btn_default_port.clicked.connect(self.reset_default_port)
+        port_layout.addWidget(self.btn_default_port)
+        
         self.btn_toggle = QPushButton("サーバー起動")
         self.btn_toggle.setObjectName("btnPrimary")
         self.btn_toggle.setFixedWidth(120)
@@ -547,6 +553,9 @@ class MainWindow(QMainWindow):
         self.server.status_changed.connect(self.on_status_changed)
         self.server.clients_updated.connect(self.update_client_list)
         self.server.monitor_updated.connect(self.update_monitor_info)
+
+    def reset_default_port(self):
+        self.port_input.setText("5000")
 
     def toggle_server(self):
         if self.server.is_running:

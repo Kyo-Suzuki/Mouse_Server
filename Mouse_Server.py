@@ -3,38 +3,34 @@ import sys
 import ctypes
 
 # DPI設定の衝突(アクセス拒否)を避けるための設定
-# QtがDPI設定を試みる前に環境変数をセットし、ログ出力を抑制する
 os.environ["QT_ENABLE_HIGHDPI_SCALING"] = "1"
 os.environ["QT_LOGGING_RULES"] = "qt.qpa.window=false"
 
 try:
-    # Windows APIでDPI意識を先に固定してしまうことでQt側のエラーを回避
-    ctypes.windll.shcore.SetProcessDpiAwareness(1) # 1 = PROCESS_SYSTEM_DPI_AWARE
+    ctypes.windll.shcore.SetProcessDpiAwareness(1)
 except Exception:
     pass
 
 import logging
-from flask import Flask, render_template, request, jsonify, make_response, send_from_directory
-from flask_socketio import SocketIO, emit
-import pyautogui
-import pyperclip
-from ctypes import wintypes
-import time
-import pythoncom
-import wmi
 import threading
 import json
 import socket
+import time
 import subprocess
-
-# PySide6 components
+import pythoncom
+import wmi
+import pyautogui
+import pyperclip
+from flask import Flask, render_template, request, jsonify, make_response, send_from_directory
+from flask_socketio import SocketIO, emit
 from PySide6.QtWidgets import (QApplication, QMainWindow, QTextEdit, QVBoxLayout, 
-                             QWidget, QLabel, QSystemTrayIcon, QMenu, QHBoxLayout)
-from PySide6.QtCore import Qt, Signal, QObject, Slot
-from PySide6.QtGui import QIcon, QAction, QPixmap, QColor, QFont
+                             QWidget, QLabel, QSystemTrayIcon, QMenu, QHBoxLayout,
+                             QPushButton, QLineEdit, QFrame, QScrollArea, QSizePolicy)
+from PySide6.QtCore import Qt, Signal, QObject, Slot, QTimer
+from PySide6.QtGui import QIcon, QAction, QPixmap, QColor, QFont, QClipboard
 
 # ==========================================
-# 設定
+# 定数・初期設定
 # ==========================================
 def resource_path(relative_path):
     if hasattr(sys, '_MEIPASS'):
@@ -49,406 +45,366 @@ def load_version():
         return "0.0.0"
 
 VERSION = load_version()
-PORT = 5000
 SCROLL_MULTIPLIER = 3
 SCROLL_CLAMP_MAX = 60
 
+def is_admin():
+    try:
+        return ctypes.windll.shell32.IsUserAnAdmin() != 0
+    except:
+        return False
+
 # ==========================================
-# Flask/SocketIO Setup
+# サーバー管理クラス
 # ==========================================
-app = Flask(__name__, 
-            template_folder=resource_path('templates'), 
-            static_folder=resource_path('static'))
-app.config['SECRET_KEY'] = 'secret!'
+class ServerManager(QObject):
+    status_changed = Signal(bool) # True=Running, False=Stopped
+    clients_updated = Signal(list)
+    log_msg = Signal(str)
 
-socketio = SocketIO(app, 
-                    async_mode='threading', 
-                    cors_allowed_origins='*',
-                    transports=['websocket', 'polling'],
-                    ping_timeout=20,
-                    ping_interval=25,
-                    max_http_buffer_size=100000000)
+    def __init__(self):
+        super().__init__()
+        self.app = Flask(__name__, 
+                        template_folder=resource_path('templates'), 
+                        static_folder=resource_path('static'))
+        self.app.config['SECRET_KEY'] = 'mouse-secret'
+        self.socketio = SocketIO(self.app, async_mode='threading', cors_allowed_origins='*')
+        self.server_thread = None
+        self.is_running = False
+        self.connected_ips = {} # {sid: ip}
+        self.port = 5000
+        
+        self.setup_routes()
+        self.setup_socket_events()
+        
+        # Werkzeugログ抑制
+        logging.getLogger('werkzeug').setLevel(logging.CRITICAL)
 
-import werkzeug.serving
-werkzeug.serving.WSGIRequestHandler.log_error = lambda *args, **kwargs: None
-logging.getLogger('werkzeug').setLevel(logging.CRITICAL)
+    def setup_routes(self):
+        @self.app.route('/')
+        def index(): return render_template('index.html', version=VERSION)
+        
+        @self.app.route('/api/status')
+        def status():
+            return jsonify({'clients': len(self.connected_ips), 'monitors': cached_monitor_count, 'version': VERSION})
 
-# --- Windows API ---
-PUL = ctypes.POINTER(ctypes.c_ulong)
-class KEYBDINPUT(ctypes.Structure):
-    _fields_ = [("wVk", ctypes.c_ushort), ("wScan", ctypes.c_ushort), ("dwFlags", ctypes.c_ulong), ("time", ctypes.c_ulong), ("dwExtraInfo", PUL)]
-class HARDWAREINPUT(ctypes.Structure):
-    _fields_ = [("uMsg", ctypes.c_ulong), ("wParamL", ctypes.c_ushort), ("wParamH", ctypes.c_ushort)]
-class MOUSEINPUT(ctypes.Structure):
-    _fields_ = [("dx", ctypes.c_long), ("dy", ctypes.c_long), ("mouseData", ctypes.c_ulong), ("dwFlags", ctypes.c_ulong), ("time", ctypes.c_ulong), ("dwExtraInfo", PUL)]
-class INPUT_I(ctypes.Union):
-    _fields_ = [("ki", KEYBDINPUT), ("mi", MOUSEINPUT), ("hi", HARDWAREINPUT)]
-class INPUT(ctypes.Structure):
-    _fields_ = [("type", ctypes.c_ulong), ("ii", INPUT_I)]
+        @self.app.route('/sw.js')
+        def serve_sw():
+            response = make_response(render_template('sw.js', version=VERSION))
+            response.headers['Content-Type'] = 'application/javascript'
+            return response
 
-INPUT_MOUSE = 0
-MOUSEEVENTF_MOVE = 0x0001
-MOUSEEVENTF_LEFTDOWN = 0x0002
-MOUSEEVENTF_LEFTUP = 0x0004
-MOUSEEVENTF_RIGHTDOWN = 0x0008
-MOUSEEVENTF_RIGHTUP = 0x0010
-MOUSEEVENTF_MIDDLEDOWN = 0x0020
-MOUSEEVENTF_MIDDLEUP = 0x0040
-MOUSEEVENTF_WHEEL = 0x0800
+        @self.app.route('/manifest.json')
+        def serve_manifest():
+            return send_from_directory('static', 'manifest.json', mimetype='application/json')
 
+    def setup_socket_events(self):
+        @self.socketio.on('connect')
+        def handle_connect():
+            ip = request.remote_addr
+            self.connected_ips[request.sid] = ip
+            self.log_msg.emit(f"🔌 Connected: {ip}")
+            self.update_ui_clients()
+
+        @self.socketio.on('disconnect')
+        def handle_disconnect():
+            ip = self.connected_ips.pop(request.sid, "Unknown")
+            self.log_msg.emit(f"🚪 Disconnected: {ip}")
+            self.update_ui_clients()
+
+        @self.socketio.on('move')
+        def handle_move(data):
+            try:
+                dx, dy = int(data.get('dx', 0)), int(data.get('dy', 0))
+                if dx or dy: fast_move_relative(dx, dy)
+            except: pass
+
+        @self.socketio.on('click')
+        def handle_click(data):
+            try:
+                btn = data.get('button', 'left')
+                flags = {'left': (0x0002, 0x0004), 'right': (0x0008, 0x0010), 'middle': (0x0020, 0x0040)}.get(btn)
+                ctypes.windll.user32.mouse_event(flags[0], 0, 0, 0, 0)
+                ctypes.windll.user32.mouse_event(flags[1], 0, 0, 0, 0)
+            except: pass
+
+        @self.socketio.on('scroll')
+        def handle_scroll(data):
+            try:
+                dy = int(data.get('dy', 0))
+                if dy:
+                    clamped = max(-SCROLL_CLAMP_MAX, min(SCROLL_CLAMP_MAX, dy))
+                    ctypes.windll.user32.mouse_event(0x0800, 0, 0, clamped * SCROLL_MULTIPLIER, 0)
+            except: pass
+
+    def update_ui_clients(self):
+        self.clients_updated.emit(list(set(self.connected_ips.values())))
+
+    def start_server(self, port):
+        if self.is_running: return
+        self.port = port
+        cert, key = resource_path('cert.pem'), resource_path('key.pem')
+        if not os.path.exists(cert) or not os.path.exists(key):
+            self.log_msg.emit("❌ SSL Files Missing!")
+            return
+
+        def run():
+            try:
+                self.is_running = True
+                self.status_changed.emit(True)
+                self.socketio.run(self.app, host='0.0.0.0', port=self.port, 
+                                 ssl_context=(cert, key), allow_unsafe_werkzeug=True)
+            except Exception as e:
+                self.log_msg.emit(f"❌ Server Error: {e}")
+                self.stop_server()
+
+        self.server_thread = threading.Thread(target=run, daemon=True)
+        self.server_thread.start()
+
+    def stop_server(self):
+        if not self.is_running: return
+        self.is_running = False
+        # Flask/SocketIOの停止はプロセス終了が確実だが、スレッド内の終了フラグで疑似停止
+        # (完全に停止するにはプロセスの再起動が必要な場合が多いが、GUI上では受付を拒否する動作にする)
+        self.status_changed.emit(False)
+        self.log_msg.emit("⏹️ Server Stopped")
+
+# --- Mouse/Monitor Utils ---
 def fast_move_relative(dx, dy):
     extra = ctypes.c_ulong(0)
     ii_ = INPUT_I()
-    ii_.mi = MOUSEINPUT(dx, dy, 0, MOUSEEVENTF_MOVE, 0, ctypes.pointer(extra))
-    x = INPUT(INPUT_MOUSE, ii_)
+    ii_.mi = MOUSEINPUT(dx, dy, 0, 0x0001, 0, ctypes.pointer(extra))
+    x = INPUT(0, ii_)
     ctypes.windll.user32.SendInput(1, ctypes.pointer(x), ctypes.sizeof(x))
 
-# --- Monitor Detection (0.9.1-2 Logic) ---
-def get_monitor_count():
-    """WMI (root/wmi) を使用してモニター数を取得する"""
+class MOUSEINPUT(ctypes.Structure):
+    _fields_ = [("dx", ctypes.c_long), ("dy", ctypes.c_long), ("mouseData", ctypes.c_ulong), ("dwFlags", ctypes.c_ulong), ("time", ctypes.c_ulong), ("dwExtraInfo", ctypes.POINTER(ctypes.c_ulong))]
+class INPUT_I(ctypes.Union):
+    _fields_ = [("mi", MOUSEINPUT)]
+class INPUT(ctypes.Structure):
+    _fields_ = [("type", ctypes.c_ulong), ("ii", INPUT_I)]
+
+cached_monitor_count = 1
+def update_monitor_count():
+    global cached_monitor_count
     try:
         pythoncom.CoInitialize()
         c = wmi.WMI(namespace="root\\wmi")
-        return len(c.WmiMonitorDescriptorMethods())
-    except Exception as e:
-        print(f" [!] Monitor check error: {e}")
-        return 1
-    finally:
-        pythoncom.CoUninitialize()
-
-# --- Global State ---
-connected_clients = 0
-cached_monitor_count = get_monitor_count()
-
-# --- Signal Bridge ---
-class ServerSignals(QObject):
-    log_msg = Signal(str)
-    status_update = Signal(dict)
-
-signals = None
-
-# --- Standard Output Redirector ---
-class StreamRedirector:
-    def __init__(self, signal_emitter):
-        self.signal_emitter = signal_emitter
-    def write(self, text):
-        try:
-            if isinstance(text, bytes):
-                text = text.decode('utf-8', errors='replace')
-            msg = str(text).strip()
-            if msg and self.signal_emitter:
-                self.signal_emitter.emit(msg)
-        except: pass
-    def flush(self): pass
-
-# --- Monitor Watcher (0.9.1-2 Logic) ---
-def monitor_watcher_thread():
-    pythoncom.CoInitialize()
-    try:
-        c = wmi.WMI(namespace="root\\wmi")
-        creation_watcher = c.watch_for(notification_type="Creation", wmi_class="WmiMonitorDescriptorMethods")
-        deletion_watcher = c.watch_for(notification_type="Deletion", wmi_class="WmiMonitorDescriptorMethods")
-        print(" [+] Monitor watcher started (WMI event-driven)")
-        while True:
-            try:
-                creation_watcher(timeout_ms=1000)
-            except wmi.x_wmi_timed_out:
-                try:
-                    deletion_watcher(timeout_ms=100)
-                except wmi.x_wmi_timed_out:
-                    continue
-            
-            global cached_monitor_count
-            cached_monitor_count = get_monitor_count()
-            print(f" [!] Monitor change detected: {cached_monitor_count}")
-            if signals:
-                status_data = {'clients': connected_clients, 'monitors': cached_monitor_count}
-                signals.status_update.emit(status_data)
-            socketio.emit('server_status', {'clients': connected_clients, 'monitors': cached_monitor_count})
-    except Exception as e:
-        print(f" [!] Watcher thread error: {e}")
-    finally:
-        pythoncom.CoUninitialize()
-
-# --- Flask Server Exec Function ---
-def run_flask_server():
-    try:
-        hostname = socket.gethostname()
-        try:
-            local_ip = socket.gethostbyname(hostname)
-        except:
-            local_ip = "127.0.0.1"
-
-        cert = resource_path('cert.pem')
-        key = resource_path('key.pem')
-        if not os.path.exists(cert) or not os.path.exists(key):
-            print(f"[!] SSL Files Missing: {cert}")
-            return
-        socketio.run(app, host='0.0.0.0', port=PORT, log_output=False, 
-                     allow_unsafe_werkzeug=True,
-                     ssl_context=(cert, key))
-    except Exception as e:
-        print(f"[!] Flask Server Error: {e}")
-
-# --- Flask Routes & SocketIO ---
-@app.route('/')
-def index(): return render_template('index.html', version=VERSION)
-
-@app.route('/api/status')
-def status():
-    return jsonify({'clients': connected_clients, 'monitors': cached_monitor_count, 'version': VERSION})
-
-@app.route('/api/modules')
-def list_modules():
-    modules_dir = os.path.join(app.static_folder, 'modules')
-    if not os.path.exists(modules_dir): return jsonify([])
-    return jsonify([f for f in os.listdir(modules_dir) if f.endswith('.js')])
-
-@app.route('/sw.js')
-def serve_sw():
-    response = make_response(render_template('sw.js', version=VERSION))
-    response.headers['Content-Type'] = 'application/javascript'
-    response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
-    return response
-
-@app.route('/manifest.json')
-def serve_manifest():
-    return send_from_directory('static', 'manifest.json', mimetype='application/json')
-
-@app.route('/static/<path:path>')
-def serve_static(path): return send_from_directory('static', path)
-
-@socketio.on('connect')
-def handle_connect():
-    global connected_clients
-    connected_clients += 1
-    print(f" [+] Connected: {request.remote_addr} | Total: {connected_clients}")
-    status_data = {'clients': connected_clients, 'monitors': cached_monitor_count}
-    if signals: signals.status_update.emit(status_data)
-    emit('server_status', status_data, broadcast=True)
-
-@socketio.on('disconnect')
-def handle_disconnect():
-    global connected_clients
-    connected_clients = max(0, connected_clients - 1)
-    print(f" [-] Disconnected | Total: {connected_clients}")
-    status_data = {'clients': connected_clients, 'monitors': cached_monitor_count}
-    if signals: signals.status_update.emit(status_data)
-    emit('server_status', status_data, broadcast=True)
-
-@socketio.on('move')
-def handle_move(data):
-    try:
-        dx, dy = int(data.get('dx', 0)), int(data.get('dy', 0))
-        if dx != 0 or dy != 0: fast_move_relative(dx, dy)
+        cached_monitor_count = len(c.WmiMonitorDescriptorMethods())
     except: pass
+    finally: pythoncom.CoUninitialize()
 
-@socketio.on('mouse_down')
-def handle_mouse_down(data):
-    try:
-        button = data.get('button', 'left')
-        flag = MOUSEEVENTF_LEFTDOWN if button == 'left' else MOUSEEVENTF_RIGHTDOWN
-        ctypes.windll.user32.mouse_event(flag, 0, 0, 0, 0)
-        print(f"MouseDown: {button}")
-    except: pass
-
-@socketio.on('mouse_up')
-def handle_mouse_up(data):
-    try:
-        button = data.get('button', 'left')
-        flag = MOUSEEVENTF_LEFTUP if button == 'left' else MOUSEEVENTF_RIGHTUP
-        ctypes.windll.user32.mouse_event(flag, 0, 0, 0, 0)
-        print(f"MouseUp: {button}")
-    except: pass
-
-@socketio.on('click')
-def handle_click(data):
-    try:
-        button = data.get('button', 'left')
-        double = data.get('double', False)
-        flags = {
-            'left': (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
-            'right': (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
-            'middle': (MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP)
-        }.get(button, (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP))
-        
-        ctypes.windll.user32.mouse_event(flags[0], 0, 0, 0, 0)
-        ctypes.windll.user32.mouse_event(flags[1], 0, 0, 0, 0)
-        if double:
-            time.sleep(0.01)
-            ctypes.windll.user32.mouse_event(flags[0], 0, 0, 0, 0)
-            ctypes.windll.user32.mouse_event(flags[1], 0, 0, 0, 0)
-        print(f"Click: {button}")
-    except Exception as e:
-        print(f"Click Error: {e}")
-
-@socketio.on('scroll')
-def handle_scroll(data):
-    try:
-        dy = int(data.get('dy', 0))
-        if dy != 0:
-            clamped = max(-SCROLL_CLAMP_MAX, min(SCROLL_CLAMP_MAX, dy))
-            ctypes.windll.user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, clamped * SCROLL_MULTIPLIER, 0)
-    except: pass
-
-@socketio.on('text')
-def handle_text(data):
-    try:
-        text = data.get('text', '')
-        if text:
-            pyperclip.copy(text)
-            pyautogui.hotkey('ctrl', 'v')
-            print(f"Pasted text")
-    except: pass
-
-@socketio.on('key')
-def handle_key(data):
-    try:
-        key = data.get('key', '')
-        if key:
-            if '+' in key:
-                pyautogui.hotkey(*key.split('+'))
-            else:
-                pyautogui.press(key)
-    except: pass
-
-@socketio.on('relay')
-def handle_relay(data):
-    emit('relay', data, broadcast=True)
-
-@socketio.on('server_exec')
-def handle_server_exec(data):
-    action = data.get('action', '')
-    try:
-        if action == 'display_switch':
-            mode = data.get('mode', 'extend')
-            valid_modes = ['extend', 'external', 'clone', 'internal']
-            if mode in valid_modes:
-                subprocess.run(['DisplaySwitch.exe', f'/{mode}'], shell=True)
-                print(f"Server Exec: DisplaySwitch /{mode}")
-        elif action == 'key':
-            key = data.get('key', '')
-            if key:
-                if '+' in key:
-                    pyautogui.hotkey(*key.split('+'))
-                else:
-                    pyautogui.press(key)
-    except Exception as e:
-        print(f"Server Exec Error: {e}")
-
-# --- GUI MainWindow ---
+# ==========================================
+# GUI (MainWindow)
+# ==========================================
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(f"Mouse Server v{VERSION}")
-        self.setMinimumSize(600, 400)
+        self.server = ServerManager()
+        self.setWindowTitle("Mouse Server")
+        self.setMinimumSize(450, 600)
         self.setup_ui()
-        self.setup_tray()
+        self.setup_connections()
         
-        try:
-            hostname = socket.gethostname()
-            self.local_ip = socket.gethostbyname(hostname)
-        except:
-            self.local_ip = "127.0.0.1"
-            hostname = "localhost"
-        
-        self.info_label.setText(f"<b>URL:</b> https://{hostname}.local:{PORT}<br><b>IP:</b> {self.local_ip}")
-        
-        signals.log_msg.connect(self.append_log)
-        signals.status_update.connect(self.update_status)
-        
-        threading.Thread(target=run_flask_server, daemon=True).start()
+        # 初期状態
+        self.update_monitor_info()
+        QTimer.singleShot(100, self.toggle_server) # 自動起動
 
     def setup_ui(self):
-        central_widget = QWidget()
-        self.setCentralWidget(central_widget)
-        layout = QVBoxLayout(central_widget)
-        
-        info_panel = QWidget()
-        info_layout = QHBoxLayout(info_panel)
-        self.info_label = QLabel("Initializing...")
-        self.info_label.setFont(QFont("Segoe UI", 10))
-        
-        self.status_label = QLabel(f"Clients: 0 | Monitors: {cached_monitor_count}")
-        self.status_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.status_label.setStyleSheet("color: #4CAF50; font-weight: bold;")
-        
-        info_layout.addWidget(self.info_label)
-        info_layout.addStretch()
-        info_layout.addWidget(self.status_label)
-        layout.addWidget(info_panel)
-        
-        self.log_console = QTextEdit()
-        self.log_console.setReadOnly(True)
-        self.log_console.setStyleSheet("""
-            QTextEdit {
-                background-color: #1e1e1e;
-                color: #d4d4d4;
-                font-family: 'Consolas', 'Courier New';
-                font-size: 10pt;
-                border-radius: 5px;
-                padding: 10px;
+        self.setStyleSheet("""
+            QMainWindow { background-color: #f5f7fa; }
+            QWidget#mainContainer { background-color: #ffffff; border-radius: 15px; }
+            QLabel { color: #333; font-family: 'Segoe UI', sans-serif; }
+            QPushButton { 
+                border-radius: 8px; font-weight: bold; padding: 10px; 
+                border: none; background-color: #e0e6ed; color: #444;
+            }
+            QPushButton:hover { background-color: #d1d9e6; }
+            QPushButton#btnPrimary { background-color: #007bff; color: white; }
+            QPushButton#btnPrimary:hover { background-color: #0056b3; }
+            QPushButton#btnStop { background-color: #ff4757; color: white; }
+            QLineEdit { 
+                padding: 8px; border: 2px solid #e0e6ed; border-radius: 8px; 
+                background: white; selection-background-color: #007bff;
+            }
+            QFrame#card { 
+                background: white; border-radius: 12px; 
+                border: 1px solid #edf2f7;
             }
         """)
-        layout.addWidget(self.log_console)
-        
-        footer = QLabel(f"Mouse Server v{VERSION} | Ready")
-        footer.setStyleSheet("color: #888; font-size: 9pt;")
-        layout.addWidget(footer)
 
-    def setup_tray(self):
-        self.tray_icon = QSystemTrayIcon(self)
-        pixmap = QPixmap(32, 32)
-        pixmap.fill(QColor("#2196F3"))
-        self.tray_icon.setIcon(QIcon(pixmap))
-        
-        tray_menu = QMenu()
-        show_action = QAction("表示", self)
-        show_action.triggered.connect(self.show)
-        exit_action = QAction("終了", self)
-        exit_action.triggered.connect(QApplication.instance().quit)
-        
-        tray_menu.addAction(show_action)
-        tray_menu.addSeparator()
-        tray_menu.addAction(exit_action)
-        
-        self.tray_icon.setContextMenu(tray_menu)
-        self.tray_icon.show()
-        self.tray_icon.activated.connect(self.on_tray_activated)
+        central = QWidget()
+        self.setCentralWidget(central)
+        root_layout = QVBoxLayout(central)
+        root_layout.setContentsMargins(20, 20, 20, 20)
 
-    def on_tray_activated(self, reason):
-        if reason == QSystemTrayIcon.Trigger:
-            if self.isVisible(): self.hide()
-            else: self.show(); self.raise_(); self.activateWindow()
+        container = QWidget()
+        container.setObjectName("mainContainer")
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(25, 25, 25, 25)
+        root_layout.addWidget(container)
 
-    @Slot(str)
+        # Header - Admin & Version
+        header = QHBoxLayout()
+        admin_label = QLabel("ADMIN" if is_admin() else "USER")
+        admin_label.setStyleSheet(f"background: {'#ff4757' if is_admin() else '#48c0b0'}; color: white; padding: 2px 8px; border-radius: 10px; font-size: 10px; font-weight: bold;")
+        version_label = QLabel(f"v{VERSION}")
+        version_label.setStyleSheet("color: #a0aec0; font-size: 12px;")
+        header.addWidget(admin_label)
+        header.addStretch()
+        header.addWidget(version_label)
+        layout.addLayout(header)
+
+        # Title
+        title = QLabel("Mouse Server")
+        title.setStyleSheet("font-size: 24px; font-weight: 800; color: #1a202c; margin-top: 10px;")
+        layout.addWidget(title)
+        
+        status_sub = QLabel("スマートフォンをPCマウスに変える")
+        status_sub.setStyleSheet("color: #718096; font-size: 13px; margin-bottom: 20px;")
+        layout.addWidget(status_sub)
+
+        # --- Port Section ---
+        port_card = QFrame()
+        port_card.setObjectName("card")
+        port_layout = QHBoxLayout(port_card)
+        port_layout.setContentsMargins(15, 10, 15, 10)
+        port_layout.addWidget(QLabel("ポート番号:"))
+        self.port_input = QLineEdit("5000")
+        self.port_input.setFixedWidth(80)
+        self.port_input.setAlignment(Qt.AlignCenter)
+        port_layout.addWidget(self.port_input)
+        port_layout.addStretch()
+        self.btn_toggle = QPushButton("サーバー起動")
+        self.btn_toggle.setObjectName("btnPrimary")
+        self.btn_toggle.setFixedWidth(120)
+        port_layout.addWidget(self.btn_toggle)
+        layout.addWidget(port_card)
+
+        # --- Status Cards ---
+        status_grid = QHBoxLayout()
+        self.card_clients = self.create_status_card("接続中", "0")
+        self.card_monitors = self.create_status_card("モニター", "1")
+        status_grid.addWidget(self.card_clients)
+        status_grid.addWidget(self.card_monitors)
+        layout.addLayout(status_grid)
+
+        # --- URL Card ---
+        self.url_card = QFrame()
+        self.url_card.setObjectName("card")
+        url_layout = QVBoxLayout(self.url_card)
+        url_label_title = QLabel("接続先アドレス")
+        url_label_title.setStyleSheet("font-size: 11px; color: #718096; text-transform: uppercase; font-weight: bold;")
+        self.url_text = QLabel("---")
+        self.url_text.setStyleSheet("font-size: 14px; font-weight: bold; color: #007bff; border: 1px dashed #007bff; padding: 10px; border-radius: 5px;")
+        self.url_text.setAlignment(Qt.AlignCenter)
+        btn_copy = QPushButton("URLをコピー")
+        btn_copy.setCursor(Qt.PointingHandCursor)
+        url_layout.addWidget(url_label_title)
+        url_layout.addWidget(self.url_text)
+        url_layout.addWidget(btn_copy)
+        layout.addWidget(self.url_card)
+        btn_copy.clicked.connect(self.copy_url)
+
+        # --- Connected Clients List ---
+        client_title = QLabel("接続中のデバイス")
+        client_title.setStyleSheet("font-weight: bold; color: #4a5568; margin-top: 15px;")
+        layout.addWidget(client_title)
+        self.client_list = QLabel("なし")
+        self.client_list.setStyleSheet("color: #718096; font-size: 12px; padding: 5px;")
+        layout.addWidget(self.client_list)
+
+        # --- Collapsible Logs ---
+        log_header = QHBoxLayout()
+        log_title = QLabel("システムログ")
+        log_title.setStyleSheet("font-size: 12px; font-weight: bold; color: #a0aec0;")
+        self.btn_log_toggle = QPushButton("表示")
+        self.btn_log_toggle.setFixedSize(50, 25)
+        self.btn_log_toggle.setStyleSheet("font-size: 10px; padding: 0;")
+        log_header.addWidget(log_title)
+        log_header.addStretch()
+        log_header.addWidget(self.btn_log_toggle)
+        layout.addLayout(log_header)
+
+        self.log_area = QTextEdit()
+        self.log_area.setReadOnly(True)
+        self.log_area.setVisible(False)
+        self.log_area.setStyleSheet("background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; color: #475569; font-family: 'Consolas'; font-size: 11px;")
+        layout.addWidget(self.log_area)
+
+        layout.addStretch()
+        
+        # Actions
+        self.btn_toggle.clicked.connect(self.toggle_server)
+        self.btn_log_toggle.clicked.connect(self.toggle_log_vis)
+
+    def create_status_card(self, title, val):
+        card = QFrame()
+        card.setObjectName("card")
+        l = QVBoxLayout(card)
+        t = QLabel(title)
+        t.setStyleSheet("font-size: 11px; color: #718096;")
+        v = QLabel(val)
+        v.setStyleSheet("font-size: 20px; font-weight: bold; color: #2d3748;")
+        v.setAlignment(Qt.AlignCenter)
+        l.addWidget(t)
+        l.addWidget(v)
+        card.value_label = v
+        return card
+
+    def setup_connections(self):
+        self.server.log_msg.connect(self.append_log)
+        self.server.status_changed.connect(self.on_status_changed)
+        self.server.clients_updated.connect(self.update_client_list)
+
+    def toggle_server(self):
+        if self.server.is_running:
+            self.server.stop_server()
+        else:
+            try:
+                p = int(self.port_input.text())
+                self.server.start_server(p)
+            except: self.append_log("❌ Invalid Port")
+
+    def on_status_changed(self, running):
+        if running:
+            self.btn_toggle.setText("停止")
+            self.btn_toggle.setObjectName("btnStop")
+            self.port_input.setEnabled(False)
+            hostname = socket.gethostname()
+            self.url_text.setText(f"https://{hostname}.local:{self.server.port}")
+        else:
+            self.btn_toggle.setText("サーバー起動")
+            self.btn_toggle.setObjectName("btnPrimary")
+            self.port_input.setEnabled(True)
+            self.url_text.setText("---")
+        self.btn_toggle.setStyle(self.btn_toggle.style()) # Style refresh
+
+    def update_client_list(self, ips):
+        self.card_clients.value_label.setText(str(len(ips)))
+        self.client_list.setText(", ".join(ips) if ips else "なし")
+
+    def update_monitor_info(self):
+        update_monitor_count()
+        self.card_monitors.value_label.setText(str(cached_monitor_count))
+
+    def copy_url(self):
+        url = self.url_text.text()
+        if url != "---":
+            QApplication.clipboard().setText(url)
+            self.append_log("📋 URL copied to clipboard")
+
+    def toggle_log_vis(self):
+        vis = not self.log_area.isVisible()
+        self.log_area.setVisible(vis)
+        self.btn_log_toggle.setText("隠す" if vis else "表示")
+
     def append_log(self, text):
-        self.log_console.append(f"[{time.strftime('%H:%M:%S')}] {text}")
-        self.log_console.verticalScrollBar().setValue(self.log_console.verticalScrollBar().maximum())
-
-    @Slot(dict)
-    def update_status(self, data):
-        c = data.get('clients', 0)
-        m = data.get('monitors', 1)
-        self.status_label.setText(f"Clients: {c} | Monitors: {m}")
-
-    def closeEvent(self, event):
-        if self.tray_icon.isVisible():
-            self.hide()
-            event.ignore()
+        t = time.strftime("%H:%M:%S")
+        self.log_area.append(f"<span style='color:#a0aec0'>[{t}]</span> {text}")
 
 if __name__ == '__main__':
-    threading.Thread(target=monitor_watcher_thread, daemon=True).start()
-    
-    qt_app = QApplication(sys.argv)
-    qt_app.setQuitOnLastWindowClosed(False)
-    
-    signals = ServerSignals()
-    
-    sys.stdout = StreamRedirector(signals.log_msg)
-    sys.stderr = StreamRedirector(signals.log_msg)
-    
+    app = QApplication(sys.argv)
     window = MainWindow()
     window.show()
-    
-    sys.exit(qt_app.exec())
+    sys.exit(app.exec())

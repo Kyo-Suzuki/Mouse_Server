@@ -72,8 +72,7 @@ def build():
     if not success:
         print("警告: バージョン情報の生成に失敗しました。")
 
-    full_app_name = f"{APP_NAME}_v{ver_str}"
-    print(f"--- {full_app_name} のビルドを開始します ---")
+    print(f"--- {APP_NAME} のビルドを開始します (v{ver_str}) ---")
 
     # PyInstallerのオプション設定 (build_exe.bat の内容を移植)
     dist_path = os.path.join("dist", "Mouse_Server")
@@ -81,10 +80,11 @@ def build():
 
     opts = [
         MAIN_SCRIPT,
-        f"--name={full_app_name}",
+        f"--name={APP_NAME}",
         f"--distpath={dist_path}",
         "--onefile",
         "--noconsole",
+        "--uac-admin",
         "--noconfirm",
         "--clean",
         "--hidden-import=engineio.async_drivers.threading",
@@ -103,7 +103,7 @@ def build():
     PyInstaller.__main__.run(opts)
 
     print(f"\n--- ビルド完了 ---")
-    print(f"{dist_path}/{full_app_name}.exe が生成されました。")
+    print(f"{dist_path}/{APP_NAME}.exe が生成されました。")
 
 if __name__ == "__main__":
     build()

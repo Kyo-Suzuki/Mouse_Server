@@ -59,26 +59,25 @@ def save_config(config):
 def register_self_to_firewall():
     """Windowsファイアウォールに自分自身（EXE）を登録する（初回のみ）"""
     if not getattr(sys, 'frozen', False):
-        return # デバッグ実行時はスキップ
+        return False
     
     try:
         exe_path = os.path.abspath(sys.executable)
         app_name = "MouseServer (Auto)"
         
         # すでに登録されているかチェック
-        check_cmd = f'powershell -Command "Get-NetFirewallRule -DisplayName \'{app_name}\' -ErrorAction SilentlyContinue"'
-        startupinfo = subprocess.STARTUPINFO()
-        startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-        startupinfo.wShowWindow = 0 # SW_HIDE
+        check_cmd = f'powershell -Command "Get-NetFirewallRule -DisplayName \'{app_name}\' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty DisplayName"'
+        result = subprocess.run(check_cmd, shell=True, capture_output=True, text=True)
         
-        result = subprocess.run(check_cmd, shell=True, startupinfo=startupinfo, creationflags=subprocess.CREATE_NO_WINDOW)
-        
-        if result.returncode != 0:
+        if not result.stdout.strip():
             # 未登録なら登録を試みる
-            # 注意: ポート番号は config に合わせるのが理想
-            add_cmd = f'powershell -Command "Start-Process powershell -ArgumentList \'New-NetFirewallRule -DisplayName \\\'{app_name}\\\' -Direction Inbound -Action Allow -Protocol TCP -LocalPort Any -Program \\\'{exe_path}\\\' -Profile Any\' -Verb RunAs"'
-            subprocess.run(add_cmd, shell=True, startupinfo=startupinfo, creationflags=subprocess.CREATE_NO_WINDOW)
-            return True
+            add_cmd = f'powershell -Command "Start-Process powershell -ArgumentList \'-Command New-NetFirewallRule -DisplayName \\\'{app_name}\\\' -Direction Inbound -Action Allow -Protocol TCP -LocalPort Any -Program \\\'{exe_path}\\\' -Profile Any\' -Verb RunAs"'
+            subprocess.run(add_cmd, shell=True)
+            
+            # 再チェック
+            result_after = subprocess.run(check_cmd, shell=True, capture_output=True, text=True)
+            return bool(result_after.stdout.strip())
+        return True
     except Exception as e:
         print(f"Firewall registration failed: {e}")
     return False

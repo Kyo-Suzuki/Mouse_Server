@@ -38,19 +38,47 @@ def resource_path(relative_path):
 CONFIG_FILE = resource_path('config.json')
 
 def load_config():
-    default_config = {"port": 5000}
+    default_config = {"port": 5000, "firewall_registered": False}
     try:
         if os.path.exists(CONFIG_FILE):
             with open(CONFIG_FILE, 'r') as f:
-                return {**default_config, **json.load(f)}
+                data = json.load(f)
+                return {**default_config, **data}
     except: pass
     return default_config
 
 def save_config(config):
     try:
         with open(CONFIG_FILE, 'w') as f:
-            json.dump(config, f)
+            json.dump(config, f, indent=4)
     except: pass
+
+def register_self_to_firewall():
+    """Windowsファイアウォールに自分自身（EXE）を登録する（初回のみ）"""
+    if not getattr(sys, 'frozen', False):
+        return # デバッグ実行時はスキップ
+    
+    try:
+        exe_path = os.path.abspath(sys.executable)
+        app_name = "MouseServer (Auto)"
+        
+        # すでに登録されているかチェック
+        check_cmd = f'powershell -Command "Get-NetFirewallRule -DisplayName \'{app_name}\' -ErrorAction SilentlyContinue"'
+        startupinfo = subprocess.STARTUPINFO()
+        startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startupinfo.wShowWindow = 0 # SW_HIDE
+        
+        result = subprocess.run(check_cmd, shell=True, startupinfo=startupinfo, creationflags=subprocess.CREATE_NO_WINDOW)
+        
+        if result.returncode != 0:
+            # 未登録なら登録を試みる
+            # 注意: ポート番号は config に合わせるのが理想
+            add_cmd = f'powershell -Command "Start-Process powershell -ArgumentList \'New-NetFirewallRule -DisplayName \\\'{app_name}\\\' -Direction Inbound -Action Allow -Protocol TCP -LocalPort Any -Program \\\'{exe_path}\\\' -Profile Any\' -Verb RunAs"'
+            subprocess.run(add_cmd, shell=True, startupinfo=startupinfo, creationflags=subprocess.CREATE_NO_WINDOW)
+            return True
+    except Exception as e:
+        print(f"Firewall registration failed: {e}")
+    return False
 
 def load_version():
     try:
@@ -343,6 +371,13 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.config = load_config()
+        
+        # 初回起動時にファイアウォール登録を試みる
+        if not self.config.get("firewall_registered", False):
+            if register_self_to_firewall():
+                self.config["firewall_registered"] = True
+                save_config(self.config)
+
         self.server = ServerManager()
         self.setWindowTitle("Mouse Server")
         self.setMinimumSize(450, 650)

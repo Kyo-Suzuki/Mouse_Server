@@ -307,9 +307,9 @@ class ServerManager(QObject):
         payload = {'monitors': int(count), 'clients': len(self.connected_ips), 'version': VERSION}
         try:
             if sid:
-                self.socketio.emit('server_status', payload, room=sid)
+                self.socketio.emit('server_status', payload, to=sid)
             else:
-                self.socketio.emit('server_status', payload, broadcast=True)
+                self.socketio.emit('server_status', payload)
         except:
             pass
 

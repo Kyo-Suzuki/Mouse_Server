@@ -138,10 +138,12 @@ class ServerManager(QObject):
         self.is_running = False
         self.connected_ips = {} # {sid: ip}
         self.client_count_changed = None
+        self.request_monitor_refresh = None
         self.port = 5000
         
         self.setup_routes()
         self.setup_socket_events()
+        self.monitor_updated.connect(self.broadcast_monitor_status)
         logging.getLogger('werkzeug').setLevel(logging.CRITICAL)
 
     def setup_routes(self):
@@ -190,6 +192,7 @@ class ServerManager(QObject):
             }
             self.log_msg.emit(f"Connected: {ip} ({browser_info})")
             self.update_ui_clients()
+            self.broadcast_monitor_status(cached_monitor_count, sid=request.sid)
 
         @self.socketio.on('disconnect')
         def handle_disconnect():
@@ -199,6 +202,7 @@ class ServerManager(QObject):
             else:
                 self.log_msg.emit(f"Disconnected: Unknown")
             self.update_ui_clients()
+            self.broadcast_monitor_status(cached_monitor_count)
 
         @self.socketio.on('move')
         def handle_move(data):
@@ -278,6 +282,11 @@ class ServerManager(QObject):
                     mode = data.get('mode', 'extend')
                     subprocess.run(['DisplaySwitch.exe', f'/{mode}'], shell=True)
                     self.log_msg.emit(f"DisplaySwitch: {mode}")
+                    if callable(self.request_monitor_refresh):
+                        try:
+                            self.request_monitor_refresh()
+                        except:
+                            pass
                 elif action == 'key':
                     key = data.get('key', '')
                     if key:
@@ -293,6 +302,16 @@ class ServerManager(QObject):
                 self.client_count_changed(len(clients))
             except:
                 pass
+
+    def broadcast_monitor_status(self, count, sid=None):
+        payload = {'monitors': int(count), 'clients': len(self.connected_ips), 'version': VERSION}
+        try:
+            if sid:
+                self.socketio.emit('server_status', payload, room=sid)
+            else:
+                self.socketio.emit('server_status', payload, broadcast=True)
+        except:
+            pass
 
     def start_server(self, port):
         if self.is_running: return
@@ -417,6 +436,7 @@ class MainWindow(QMainWindow):
         self.monitor_wake_event = threading.Event()
         self.monitor_wake_event.set()
         self.server.client_count_changed = self.on_client_count_changed
+        self.server.request_monitor_refresh = self.request_monitor_refresh
         
         # 登録フラグがFalseまたは存在しない場合のみ登録処理を実行
         if not self.config.get("firewall_registered", False):
@@ -431,6 +451,7 @@ class MainWindow(QMainWindow):
         self.setup_connections()
         self._monitor_window_visible = self.isVisible()
         self._connected_client_count = 0
+        self._monitor_refresh_inflight = False
 
         self.update_monitor_info(1)
         threading.Thread(
@@ -641,6 +662,27 @@ class MainWindow(QMainWindow):
     def on_client_count_changed(self, count):
         self._connected_client_count = count
         self.refresh_monitor_watch_state()
+
+    def request_monitor_refresh(self):
+        self.refresh_monitor_watch_state()
+        if self._monitor_refresh_inflight:
+            return
+        self._monitor_refresh_inflight = True
+
+        def refresh_worker():
+            global cached_monitor_count
+            try:
+                for _ in range(6):
+                    time.sleep(0.4)
+                    new_count = get_monitor_count()
+                    if new_count != cached_monitor_count:
+                        cached_monitor_count = new_count
+                        self.server.monitor_updated.emit(cached_monitor_count)
+                        break
+            finally:
+                self._monitor_refresh_inflight = False
+
+        threading.Thread(target=refresh_worker, daemon=True).start()
 
     def showEvent(self, event):
         super().showEvent(event)

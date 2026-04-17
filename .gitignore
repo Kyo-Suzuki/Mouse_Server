@@ -1,3 +1,7 @@
 build/
 dist/
 *.spec
+
+config.json
+
+要望.txt

@@ -303,8 +303,16 @@ textInput.addEventListener('keydown', (e) => {
         if (textInput.value) {
             socket.emit('text', { text: textInput.value });
             textInput.value = '';
+            // 送信時のフラッシュ演出
+            textInput.classList.remove('sent-flash');
+            void textInput.offsetWidth; // 強制再描画（アニメーションのリセット）
+            textInput.classList.add('sent-flash');
+            setTimeout(() => textInput.classList.remove('sent-flash'), 400);
+            
+            // 文字がある時は閉じない
         } else {
             socket.emit('key', { key: 'enter' });
+            textInput.blur(); // 空の時だけ閉じる
         }
     } else if (e.key === 'Backspace' && !textInput.value) {
         const now = Date.now();

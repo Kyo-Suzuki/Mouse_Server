@@ -5,3 +5,5 @@ dist/
 config.json
 
 要望.txt
+
+__pycache__

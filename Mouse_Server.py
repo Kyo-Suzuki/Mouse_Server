@@ -137,6 +137,7 @@ class ServerManager(QObject):
         self.server_thread = None
         self.is_running = False
         self.connected_ips = {} # {sid: ip}
+        self.client_count_changed = None
         self.port = 5000
         
         self.setup_routes()
@@ -285,7 +286,13 @@ class ServerManager(QObject):
             except: pass
 
     def update_ui_clients(self):
-        self.clients_updated.emit(list(self.connected_ips.values()))
+        clients = list(self.connected_ips.values())
+        self.clients_updated.emit(clients)
+        if callable(self.client_count_changed):
+            try:
+                self.client_count_changed(len(clients))
+            except:
+                pass
 
     def start_server(self, port):
         if self.is_running: return
@@ -347,20 +354,26 @@ def get_monitor_count():
 
 cached_monitor_count = 1
 
-def monitor_watcher_thread(signal_emitter):
+def monitor_watcher_thread(signal_emitter, should_watch, wake_event):
     global cached_monitor_count
-    # 初回取得
+
+    def wait_until_needed():
+        while not should_watch():
+            wake_event.wait(timeout=30)
+            wake_event.clear()
+
+    wait_until_needed()
     cached_monitor_count = get_monitor_count()
     signal_emitter.emit(cached_monitor_count)
-    
+
     pythoncom.CoInitialize()
     try:
         c = wmi.WMI(namespace="root\\wmi")
         creation_watcher = c.watch_for(notification_type="Creation", wmi_class="WmiMonitorDescriptorMethods")
         deletion_watcher = c.watch_for(notification_type="Deletion", wmi_class="WmiMonitorDescriptorMethods")
-        
+
         while True:
-            # WMIイベント待機 (短めのタイムアウトで定期的に強制リフレッシュも兼ねる)
+            wait_until_needed()
             try:
                 creation_watcher(timeout_ms=2000)
             except wmi.x_wmi_timed_out:
@@ -368,16 +381,19 @@ def monitor_watcher_thread(signal_emitter):
                     deletion_watcher(timeout_ms=500)
                 except wmi.x_wmi_timed_out:
                     pass
-            
-            # イベントがあった、またはタイムアウト後の定期チェック
+
+            if not should_watch():
+                continue
             new_count = get_monitor_count()
             if new_count != cached_monitor_count:
                 cached_monitor_count = new_count
                 signal_emitter.emit(cached_monitor_count)
     except:
-        # 万が一スレッドが失敗した場合は定期ポーリングに切り替え
         while True:
+            wait_until_needed()
             time.sleep(5)
+            if not should_watch():
+                continue
             new_count = get_monitor_count()
             if new_count != cached_monitor_count:
                 cached_monitor_count = new_count
@@ -398,6 +414,9 @@ class MainWindow(QMainWindow):
             save_config(self.config)
         
         self.server = ServerManager()
+        self.monitor_wake_event = threading.Event()
+        self.monitor_wake_event.set()
+        self.server.client_count_changed = self.on_client_count_changed
         
         # 登録フラグがFalseまたは存在しない場合のみ登録処理を実行
         if not self.config.get("firewall_registered", False):
@@ -410,9 +429,16 @@ class MainWindow(QMainWindow):
         self.setup_ui()
         self.setup_tray()
         self.setup_connections()
-        
+        self._monitor_window_visible = self.isVisible()
+        self._connected_client_count = 0
+
         self.update_monitor_info(1)
-        threading.Thread(target=monitor_watcher_thread, args=(self.server.monitor_updated,), daemon=True).start()
+        threading.Thread(
+            target=monitor_watcher_thread,
+            args=(self.server.monitor_updated, self.should_watch_monitors, self.monitor_wake_event),
+            daemon=True
+        ).start()
+        self.refresh_monitor_watch_state()
         # 初回起動は設定されたポートを使用
         QTimer.singleShot(100, self.toggle_server)
 
@@ -605,6 +631,26 @@ class MainWindow(QMainWindow):
         if reason == QSystemTrayIcon.Trigger:
             if self.isVisible(): self.hide()
             else: self.show(); self.raise_(); self.activateWindow()
+
+    def should_watch_monitors(self):
+        return self._monitor_window_visible or self._connected_client_count > 0
+
+    def refresh_monitor_watch_state(self):
+        self.monitor_wake_event.set()
+
+    def on_client_count_changed(self, count):
+        self._connected_client_count = count
+        self.refresh_monitor_watch_state()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._monitor_window_visible = True
+        self.refresh_monitor_watch_state()
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        self._monitor_window_visible = False
+        self.refresh_monitor_watch_state()
 
     def create_status_card(self, title, val):
         card = QFrame(); card.setObjectName("card")

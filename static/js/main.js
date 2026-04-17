@@ -299,9 +299,13 @@ let bsCount = 0;
 let lastBsTime = 0;
 
 textInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && textInput.value) {
-        socket.emit('text', { text: textInput.value });
-        textInput.value = '';
+    if (e.key === 'Enter') {
+        if (textInput.value) {
+            socket.emit('text', { text: textInput.value });
+            textInput.value = '';
+        } else {
+            socket.emit('key', { key: 'enter' });
+        }
     } else if (e.key === 'Backspace' && !textInput.value) {
         const now = Date.now();
         if (now - lastBsTime < 150) { // 150ms以内に連打された場合(バックスペース長押し想定)

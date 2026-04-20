@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - Video Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.12.2
+// @version      0.12.3
 // @description  Mouse Serverのリモコンからブラウザ上のビデオタグをJS操作で制御するブリッジスクリプト
 // @author       Mouse Server
 // @connect      YOUR-PC.local
@@ -21,6 +21,44 @@
     // 設定: Mouse ServerのURLを環境に合わせて変更してください
     // ==========================================
     const MOUSE_SERVER_URL = 'https://YOUR-PC.local:5000';
+    const FORCE_CONNECTION = true; // trueにすると、iPhoneが繋がっていなくても常時接続します
+
+    // ==========================================
+    // コマンドと処理の対応設定 (JSON/Object形式で定義)
+    // ここに新しいコマンドを追加することで機能を拡張できます
+    // ==========================================
+    const VIDEO_COMMAND_MAP = {
+        'play_pause': (video, data) => {
+            video.paused ? video.play().catch(e => console.error(e)) : video.pause();
+        },
+        'seek_forward': (video, data) => {
+            video.currentTime += (data.seconds || 10);
+        },
+        'seek_backward': (video, data) => {
+            video.currentTime -= (data.seconds || 10);
+        },
+        'vol_up': (video, data) => {
+            video.volume = Math.min(1, video.volume + 0.1);
+        },
+        'vol_down': (video, data) => {
+            video.volume = Math.max(0, video.volume - 0.1);
+        },
+        'mute': (video, data) => {
+            video.muted = !video.muted;
+        },
+        'fullscreen': (video, data) => {
+            if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+                const rfs = video.requestFullscreen || video.webkitRequestFullscreen || video.mozRequestFullScreen || video.msRequestFullscreen;
+                if (rfs) rfs.call(video).catch(e => console.warn('[❌] 全画面失敗:', e.message));
+            } else {
+                const efs = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
+                if (efs) efs.call(document);
+            }
+        },
+        // 'custom': (video, data) => {
+        //     console.log('独自の処理を追加できます');
+        // },
+    };
     // ==========================================
 
     // ページ内にvideoタグが存在しない場合は何もしない
@@ -54,7 +92,6 @@
     }
 
     // trueにすると、iPhoneが繋がっていなくても常時接続します
-    const FORCE_CONNECTION = true;
 
     // サーバーにステータスを聞くためのSocket接続管理
     function manageConnection() {
@@ -131,43 +168,11 @@
     }
 
     function handleVideoCommand(video, data) {
-        switch (data.action) {
-            case 'play_pause':
-                if (video.paused) video.play().catch(e => console.error(e));
-                else video.pause();
-                break;
-            case 'seek_forward':
-                video.currentTime += (data.seconds || 10);
-                break;
-            case 'seek_backward':
-                video.currentTime -= (data.seconds || 10);
-                break;
-            case 'vol_up':
-                video.volume = Math.min(1, video.volume + 0.1);
-                break;
-            case 'vol_down':
-                video.volume = Math.max(0, video.volume - 0.1);
-                break;
-            case 'mute':
-                video.muted = !video.muted;
-                break;
-            case 'fullscreen':
-                if (!document.fullscreenElement && !document.webkitFullscreenElement) {
-                    const rfs = video.requestFullscreen || video.webkitRequestFullscreen || video.mozRequestFullScreen || video.msRequestFullscreen;
-                    if (rfs) {
-                        rfs.call(video).then(() => {
-                            console.log('[✅ Mouse Server Bridge] 全画面ON');
-                        }).catch((e) => {
-                            console.warn('[❌ Mouse Server Bridge] 全画面失敗 (ブラウザ制限):', e.message);
-                            console.warn('[ℹ️] リモコン操作を受け付けるには、ページをどこでも良いので一度クリックしてください。');
-                        });
-                    }
-                } else {
-                    const efs = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
-                    if (efs) efs.call(document);
-                    console.log('[✅ Mouse Server Bridge] 全画面OFF');
-                }
-                break;
+        const handler = VIDEO_COMMAND_MAP[data.action];
+        if (handler) {
+            handler(video, data);
+        } else {
+            console.warn('[⚠️ Mouse Server Bridge] 未定義のコマンド:', data.action);
         }
     }
 

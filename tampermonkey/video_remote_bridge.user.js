@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - Video Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.12.1
+// @version      0.12.2
 // @description  Mouse Serverのリモコンからブラウザ上のビデオタグをJS操作で制御するブリッジスクリプト
 // @author       Mouse Server
 // @connect      YOUR-PC.local
@@ -76,12 +76,21 @@
         if (socket && (socket.connected || socket.connecting)) return;
 
         loadSocketLib(() => {
-            if (socket) return;
+            // 既に接続されているなら何もしない
+            if (socket && socket.connected) return;
+
+            // 接続が切れている、または失敗したソケットがある場合は念のため破棄して作り直す
+            if (socket) {
+                socket.disconnect();
+                socket = null;
+            }
 
             console.log('[🔵 Mouse Server Bridge] 接続試行...');
             socket = window.io(MOUSE_SERVER_URL, {
                 query: { type: 'relay' },
                 reconnection: true,
+                reconnectionAttempts: 0, // 自動再試行はせず、1回で諦める
+                timeout: 5000,          // 3秒でタイムアウト
                 transports: ['websocket'],
                 secure: true
             });
@@ -110,7 +119,13 @@
                 handleVideoCommand(v, data);
             });
 
-            socket.on('connect', () => console.log('[📡 Mouse Server Bridge] サーバー到達'));
+            socket.on('connect', () => console.log('[📡 Mouse Server Bridge] サーバー到達(接続完了)'));
+            socket.on('connect_error', (err) => {
+                console.error('[❌ Mouse Server Bridge] 接続失敗(タイムアウトまたは停止中):', err.message);
+                // 失敗した場合はソケットを一旦掃除する（次回のフォーカスで再試行しやすくするため）
+                socket.disconnect();
+                socket = null;
+            });
             socket.on('disconnect', () => console.log('[❌ Mouse Server Bridge] 切断済'));
         });
     }

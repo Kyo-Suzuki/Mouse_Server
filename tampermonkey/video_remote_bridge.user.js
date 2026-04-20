@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - Video Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.3.13
+// @version      0.12.0
 // @description  Mouse Serverのリモコンからブラウザ上のビデオタグをJS操作で制御するブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*/*
@@ -55,7 +55,7 @@
     }
 
     // trueにすると、iPhoneが繋がっていなくても常時接続します
-    const FORCE_CONNECTION = false;
+    const FORCE_CONNECTION = true;
 
     // サーバーにステータスを聞くためのSocket接続管理
     function manageConnection() {
@@ -81,6 +81,7 @@
 
             console.log('[🔵 Mouse Server Bridge] 接続試行...');
             socket = io(MOUSE_SERVER_URL, {
+                query: { type: 'relay' },
                 reconnection: true,
                 transports: ['websocket'],
                 secure: true

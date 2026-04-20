@@ -399,6 +399,7 @@
         // サーバーサイド・定数値のブリッジ
         const CLIENT_VERSION = "{{ version }}";
         const socket = io({
+            query: { type: 'controller' },
             reconnection: true,
             reconnectionDelay: 1000,
             reconnectionDelayMax: 1000,

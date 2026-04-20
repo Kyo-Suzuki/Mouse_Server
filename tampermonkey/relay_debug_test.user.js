@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - DEBUG Relay Test
 // @namespace    http://tampermonkey.net/
-// @version      0.3.1
+// @version      0.12.0
 // @description  サーバーからのrelayコマンドを受信できているかテストするスクリプト（video操作なし）
 // @author       Mouse Server
 // @match        *://*/*
@@ -30,9 +30,16 @@
 
     script.onload = () => {
         console.log('[DEBUG] Socket.IO ライブラリ読み込み完了');
+        
+        if (typeof window.io === 'undefined') {
+            console.error('[DEBUG] window.io が見つかりません。読み込みに失敗した可能性があります。');
+            return;
+        }
+
         console.log('[DEBUG] サーバーへ接続中:', MOUSE_SERVER_URL);
 
-        const socket = io(MOUSE_SERVER_URL, {
+        const socket = window.io(MOUSE_SERVER_URL, {
+            query: { type: 'relay' },
             reconnection: true,
             reconnectionDelay: 3000,
             reconnectionAttempts: Infinity,

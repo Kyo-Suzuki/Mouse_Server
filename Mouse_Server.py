@@ -112,6 +112,14 @@ VERSION = load_version()
 SCROLL_MULTIPLIER = 3
 SCROLL_CLAMP_MAX = 60
 
+# アイコン色設定（状況に応じて簡単に変更可能）
+ICON_COLORS = {
+    'none': '#cbd5e0',       # 接続なし（グレー）
+    'controller': '#007bff', # 操作接続のみ（青）
+    'relay': '#48c0b0',      # 中継接続のみ（緑）
+    'mixed': '#ff9f43',      # 混在（オレンジ）
+}
+
 def is_admin():
     try:
         return ctypes.windll.shell32.IsUserAnAdmin() != 0
@@ -177,20 +185,15 @@ class ServerManager(QObject):
         @self.socketio.on('connect')
         def handle_connect():
             ip = request.remote_addr
-            ua = request.headers.get('User-Agent', 'Unknown')
-            # User-Agentを簡略化（例: "Mozilla/5.0...Android 13..." -> "Android"）
-            browser_info = "Other"
-            if "Android" in ua: browser_info = "Android"
-            elif "iPhone" in ua: browser_info = "iPhone"
-            elif "Windows" in ua: browser_info = "Windows"
-            elif "Macintosh" in ua: browser_info = "Mac"
+            # typeパラメータを取得（デフォルトは unknown）
+            client_type = request.args.get('type', 'unknown')
             
             self.connected_ips[request.sid] = {
                 'ip': ip,
-                'info': browser_info,
+                'info': client_type,
                 'time': time.strftime('%H:%M:%S')
             }
-            self.log_msg.emit(f"Connected: {ip} ({browser_info})")
+            self.log_msg.emit(f"Connected: {ip} [{client_type}]")
             self.update_ui_clients()
             self.broadcast_monitor_status(cached_monitor_count, sid=request.sid)
 
@@ -198,7 +201,7 @@ class ServerManager(QObject):
         def handle_disconnect():
             client_data = self.connected_ips.pop(request.sid, None)
             if isinstance(client_data, dict):
-                self.log_msg.emit(f"Disconnected: {client_data['ip']} ({client_data['info']})")
+                self.log_msg.emit(f"Disconnected: {client_data['ip']} [{client_data['info']}]")
             else:
                 self.log_msg.emit(f"Disconnected: Unknown")
             self.update_ui_clients()
@@ -631,9 +634,7 @@ class MainWindow(QMainWindow):
 
     def setup_tray(self):
         self.tray_icon = QSystemTrayIcon(self)
-        pixmap = QPixmap(32, 32)
-        pixmap.fill(QColor("#007bff"))
-        self.tray_icon.setIcon(QIcon(pixmap))
+        self.update_tray_icon('none')
         
         tray_menu = QMenu()
         show_action = QAction("表示", self)
@@ -767,6 +768,17 @@ class MainWindow(QMainWindow):
 
     def update_client_list(self, clients):
         self.card_clients.value_label.setText(str(len(clients)))
+        
+        # 接続状況に応じたアイコン色の更新
+        types = [c['info'] for c in clients]
+        has_controller = 'controller' in types
+        has_relay = 'relay' in types
+        
+        if has_controller and has_relay: self.update_tray_icon('mixed')
+        elif has_controller: self.update_tray_icon('controller')
+        elif has_relay: self.update_tray_icon('relay')
+        else: self.update_tray_icon('none')
+
         if not clients:
             self.client_list.setText("なし")
             return
@@ -775,6 +787,12 @@ class MainWindow(QMainWindow):
         for c in clients:
             lines.append(f"• {c['ip']}  [{c['info']}]  ({c['time']})")
         self.client_list.setText("\n".join(lines))
+
+    def update_tray_icon(self, state):
+        color_code = ICON_COLORS.get(state, ICON_COLORS['none'])
+        pixmap = QPixmap(32, 32)
+        pixmap.fill(QColor(color_code))
+        self.tray_icon.setIcon(QIcon(pixmap))
 
     def update_monitor_info(self, count):
         self.card_monitors.value_label.setText(str(count))

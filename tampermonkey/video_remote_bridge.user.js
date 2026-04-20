@@ -1,10 +1,9 @@
 // ==UserScript==
 // @name         Mouse Server - Video Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.12.0
+// @version      0.12.1
 // @description  Mouse Serverのリモコンからブラウザ上のビデオタグをJS操作で制御するブリッジスクリプト
 // @author       Mouse Server
-// @match        *://*/*
 // @connect      YOUR-PC.local
 // @grant        none
 // @run-at       document-idle
@@ -80,7 +79,7 @@
             if (socket) return;
 
             console.log('[🔵 Mouse Server Bridge] 接続試行...');
-            socket = io(MOUSE_SERVER_URL, {
+            socket = window.io(MOUSE_SERVER_URL, {
                 query: { type: 'relay' },
                 reconnection: true,
                 transports: ['websocket'],
@@ -90,13 +89,14 @@
             // サーバーから人数通知が来たら判断する
             socket.on('server_status', (data) => {
                 const total = data.clients || 0;
-                // 他に誰もいない（自分一人）かつ、強制モードでないなら即切断して待機
-                if (total <= 1 && !FORCE_CONNECTION) {
-                    console.log('[💤 Mouse Server Bridge] リモコン不在のため沈黙します...');
+                if (FORCE_CONNECTION) {
+                    console.log('[✅ Mouse Server Bridge] 常時接続中');
+                } else if (total > 1) {
+                    console.log('[✅ Mouse Server Bridge] リモコン検出: 接続維持');
+                } else {
+                    console.log('[💤 Mouse Server Bridge] リモコン不在: 待機状態');
                     socket.disconnect();
                     socket = null;
-                } else {
-                    console.log('[✅ Mouse Server Bridge] リモコン検出。接続を維持します');
                 }
             });
 

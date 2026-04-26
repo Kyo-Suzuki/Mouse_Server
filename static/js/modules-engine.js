@@ -134,13 +134,23 @@ function renderModules() {
     adjustHeight();
 }
 
+// アクティブなボタンのキャンセル関数を保持する配列
+window.ACTIVE_BUTTON_CANCELS = [];
+
+// 画面が1ミリでもスクロールしたら強制キャンセル
+viewport.addEventListener('scroll', () => {
+    if (window.ACTIVE_BUTTON_CANCELS.length > 0) {
+        window.ACTIVE_BUTTON_CANCELS.forEach(cancelFn => cancelFn());
+        window.ACTIVE_BUTTON_CANCELS = [];
+    }
+});
+
 // 共通部品: ボタン操作ロジックの適用
 function setupButton(btn, onClick, options = {}) {
     let touchStarted = false;
     let isRepeating = false;
     let repeatTimer = null;
     let repeatInterval = null;
-    let startX = 0, startY = 0;
 
     const stopAction = () => {
         clearTimeout(repeatTimer);
@@ -149,15 +159,22 @@ function setupButton(btn, onClick, options = {}) {
         repeatInterval = null;
     };
 
+    const cancelTouch = () => {
+        touchStarted = false;
+        btn.style.filter = '';
+        btn.style.transform = '';
+        stopAction();
+    };
+
     btn.addEventListener('touchstart', (e) => {
         touchStarted = true;
         isRepeating = false;
-        const t = e.touches[0];
-        startX = t.clientX;
-        startY = t.clientY;
         
         btn.style.filter = 'brightness(1.4)';
         btn.style.transform = 'scale(0.96)';
+
+        // 強制キャンセル用の関数を登録
+        window.ACTIVE_BUTTON_CANCELS.push(cancelTouch);
 
         // 350ms 押し続けたら長押しモード開始
         repeatTimer = setTimeout(() => {
@@ -171,36 +188,30 @@ function setupButton(btn, onClick, options = {}) {
 
     btn.addEventListener('touchmove', (e) => {
         if (!touchStarted) return;
+        // ※ スクロールによる強制キャンセルがメインになるため、
+        // ここでは念のためボタン外に指が出た時だけキャンセルする
         const t = e.touches[0];
-        const dx = Math.abs(t.clientX - startX);
-        const dy = Math.abs(t.clientY - startY);
+        const rect = btn.getBoundingClientRect();
+        const inside = (
+            t.clientX >= rect.left && t.clientX <= rect.right &&
+            t.clientY >= rect.top && t.clientY <= rect.bottom
+        );
 
-        // 10px以上動いたらスワイプとみなしてキャンセル
-        if (dx > 10 || dy > 10) {
-            touchStarted = false;
-            btn.style.filter = '';
-            btn.style.transform = '';
-            stopAction();
+        if (!inside) {
+            cancelTouch();
         }
     });
 
     btn.addEventListener('touchend', (e) => {
         e.preventDefault();
-        // 長押しモードに入っていなかった場合のみ、離した瞬間に1回実行
         if (touchStarted && !isRepeating) {
             onClick();
         }
-        touchStarted = false;
-        btn.style.filter = '';
-        btn.style.transform = '';
-        stopAction();
+        cancelTouch();
     });
 
     btn.addEventListener('touchcancel', () => {
-        touchStarted = false;
-        btn.style.filter = '';
-        btn.style.transform = '';
-        stopAction();
+        cancelTouch();
     });
 }
 

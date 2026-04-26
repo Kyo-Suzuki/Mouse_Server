@@ -4,6 +4,29 @@
  */
 
 const viewport = document.getElementById('modules-viewport');
+
+// --- ブレイクスルー: スクロールバグ回避用ラッパーの生成 ---
+let wrapper = document.getElementById('modules-wrapper');
+if (!wrapper) {
+    wrapper = document.createElement('div');
+    wrapper.id = 'modules-wrapper';
+    wrapper.style.transition = 'height 0.3s cubic-bezier(0.25, 1, 0.5, 1)';
+    wrapper.style.overflow = 'hidden';
+    wrapper.style.width = '100%';
+    wrapper.style.height = '80px'; // ロード中の仮の高さ（1000pxが露出するのを防ぐ）
+    wrapper.style.borderBottom = '1px solid #333';
+    
+    viewport.parentNode.insertBefore(wrapper, viewport);
+    wrapper.appendChild(viewport);
+    
+    // Viewportは固定の巨大な高さを持たせ、伸縮させない（スクロール物理エンジンの崩壊を回避）
+    viewport.style.height = '1000px';
+    viewport.style.minHeight = '1000px';
+    viewport.style.transition = 'none';
+    viewport.style.alignItems = 'flex-start';
+    viewport.style.borderBottom = 'none';
+}
+
 window.MODULE_REGISTRY = window.MODULE_REGISTRY || [];
 let isModulesLoading = false;
 
@@ -146,8 +169,10 @@ function renderModules() {
 // アクティブなボタンのキャンセル関数を保持する配列
 window.ACTIVE_BUTTON_CANCELS = [];
 
-// 画面が1ミリでもスクロールしたら強制キャンセル
+// 画面が1ミリでもスクロールしたら強制キャンセル ＆ 半分過ぎたら高さ更新
 viewport.addEventListener('scroll', () => {
+    adjustHeight();
+
     if (window.ACTIVE_BUTTON_CANCELS.length > 0) {
         window.ACTIVE_BUTTON_CANCELS.forEach(cancelFn => cancelFn());
         window.ACTIVE_BUTTON_CANCELS = [];
@@ -253,12 +278,16 @@ function createButton(label, onClick, style = {}) {
 
 // ビューポートの高さ調整
 function adjustHeight() {
-    const index = Math.round(viewport.scrollLeft / viewport.clientWidth);
+    const clientWidth = viewport.clientWidth;
+    if (clientWidth === 0) return;
+
+    const index = Math.round(viewport.scrollLeft / clientWidth);
     const slides = viewport.getElementsByClassName('module-slide');
     const targetSlide = slides[index];
     if (targetSlide) {
         const height = targetSlide.style.height || `${targetSlide.scrollHeight}px`;
-        viewport.style.height = height;
+        // ビューポートではなく、外側のラッパーの高さを変更する
+        wrapper.style.height = height;
     }
 }
 

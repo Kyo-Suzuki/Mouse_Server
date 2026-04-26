@@ -135,51 +135,64 @@ function renderModules() {
 }
 
 // 共通部品: ボタン操作ロジックの適用
-function setupButton(btn, onClick, originalBg = '') {
+function setupButton(btn, onClick, options = {}) {
     let touchStarted = false;
-    let startX = 0, startY = 0;
-    const activeColor = '#007aff';
+    let repeatTimer = null;
+    let repeatInterval = null;
+
+    const startAction = () => {
+        onClick();
+        // 長押しで連打開始 (350ms後に開始、以降50ms間隔)
+        repeatTimer = setTimeout(() => {
+            repeatInterval = setInterval(() => {
+                onClick();
+            }, 50);
+        }, 350);
+    };
+
+    const stopAction = () => {
+        clearTimeout(repeatTimer);
+        clearInterval(repeatInterval);
+        repeatTimer = null;
+        repeatInterval = null;
+    };
 
     btn.addEventListener('touchstart', (e) => {
         touchStarted = true;
-        const t = e.touches[0];
-        startX = t.clientX;
-        startY = t.clientY;
-        btn.style.backgroundColor = activeColor;
+        btn.style.filter = 'brightness(1.4)'; // 色を問わず明るくする
+        btn.style.transform = 'scale(0.96)';   // 押し込み感
+        startAction();
     });
 
     btn.addEventListener('touchmove', (e) => {
         if (!touchStarted) return;
         const t = e.touches[0];
         const rect = btn.getBoundingClientRect();
-
-        // 判定1: ボタンエリア外に出たか
         const inside = (
             t.clientX >= rect.left && t.clientX <= rect.right &&
             t.clientY >= rect.top && t.clientY <= rect.bottom
         );
-
-        // 判定2: 指が10px以上移動したか（スワイプとみなす）
-        const dx = Math.abs(t.clientX - startX);
-        const dy = Math.abs(t.clientY - startY);
-
-        if (!inside || dx > 10 || dy > 10) {
+        if (!inside) {
             touchStarted = false;
-            btn.style.backgroundColor = originalBg;
-            return;
+            btn.style.filter = '';
+            btn.style.transform = '';
+            stopAction();
         }
     });
 
     btn.addEventListener('touchend', (e) => {
         e.preventDefault();
-        if (touchStarted) onClick();
         touchStarted = false;
-        btn.style.backgroundColor = originalBg;
+        btn.style.filter = '';
+        btn.style.transform = '';
+        stopAction();
     });
 
     btn.addEventListener('touchcancel', () => {
         touchStarted = false;
-        btn.style.backgroundColor = originalBg;
+        btn.style.filter = '';
+        btn.style.transform = '';
+        stopAction();
     });
 }
 
@@ -188,10 +201,17 @@ function createButton(label, onClick, style = {}) {
     const btn = document.createElement('div');
     btn.className = 'module-btn';
     btn.innerHTML = label;
-    if (style.bg) style.backgroundColor = style.bg;
+    
+    // 背景色のエイリアス
+    if (style.bg) {
+        btn.style.backgroundColor = style.bg;
+        delete style.bg;
+    }
+    
+    // 全スタイル適用 (gridRow, gridColumn, fontSize等)
     Object.assign(btn.style, style);
 
-    setupButton(btn, onClick, btn.style.backgroundColor || '');
+    setupButton(btn, onClick);
     return btn;
 }
 

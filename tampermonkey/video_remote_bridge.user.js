@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - Universal Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.13.5
+// @version      0.13.7
 // @description  Mouse ServerのリモコンからブラウザをJS操作で制御する汎用ブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*.youtube.com/*
@@ -46,13 +46,7 @@
                     'vol_up': (v) => { v.volume = Math.min(1, v.volume + 0.1); },
                     'vol_down': (v) => { v.volume = Math.max(0, v.volume - 0.1); },
                     'mute': (v) => { v.muted = !v.muted; },
-                    'fullscreen': (v) => {
-                        // "f" キー入力をエミュレートしてサイト側のフルスクリーン機能をトリガー
-                        const fEvent = new KeyboardEvent('keydown', {
-                            key: 'f', code: 'KeyF', keyCode: 70, which: 70, bubbles: true, cancelable: true
-                        });
-                        document.dispatchEvent(fEvent);
-                    }
+                    'fullscreen': (v) => { socket?.emit('server_exec', { action: 'key', key: 'f' }); }
                 },
                 // 2. サイトごとの「独自機能」や「上書き」
                 overrides: {

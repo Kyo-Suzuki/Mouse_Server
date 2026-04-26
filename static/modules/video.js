@@ -3,78 +3,87 @@
 
     window.MODULE_REGISTRY.push({
         name: "video",
-        order: 20,
-        height: "200px",
+        order: 2,
+        height: "220px",
         style: {
-            gridTemplateColumns: "repeat(4, 1fr)",
-            gridTemplateRows: "repeat(2, 50px)"
-        },
-        init: (socket) => {
-            // リレーされてきたビデオ操作コマンドを受信
-            // PC側のブラウザ（Tampermonkeyや別タブ）で動いている場合に有効
-            socket.on('relay', (data) => {
-                if (data.type !== 'video_cmd') return;
-                const video = document.querySelector('video');
-                if (!video) return;
-
-                switch (data.action) {
-                    case 'play_pause':
-                        if (video.paused) video.play();
-                        else video.pause();
-                        break;
-                    case 'seek_forward':
-                        video.currentTime += (data.seconds || 10);
-                        break;
-                    case 'seek_backward':
-                        video.currentTime -= (data.seconds || 10);
-                        break;
-                    case 'vol_up':
-                        video.volume = Math.min(1, video.volume + 0.1);
-                        break;
-                    case 'vol_down':
-                        video.volume = Math.max(0, video.volume - 0.1);
-                        break;
-                    case 'mute':
-                        video.muted = !video.muted;
-                        break;
-                    case 'fullscreen':
-                        if (!document.fullscreenElement) {
-                            video.requestFullscreen().catch(() => { });
-                        } else {
-                            document.exitFullscreen();
-                        }
-                        break;
-                }
-            });
+            display: "grid",
+            gridTemplateColumns: "repeat(60, 1fr)",
+            gridTemplateRows: "repeat(4, 45px)",
+            gap: "5px",
+            padding: "10px"
         },
         render: (api) => {
-            // リモコン側: ボタンを押すとrelayイベントでコマンドを送信
-            // サーバーが全クライアントに転送し、videoタグを持つクライアントが実行する
-            const buttons = [
-                // Row 1: 再生制御
-                { label: '⏮️ -10s', action: 'seek_backward' },
-                { label: '⏯️ Play', action: 'play_pause' },
-                { label: '⏭️ +10s', action: 'seek_forward' },
-                { label: '🖥️ Full', action: 'fullscreen' },
+            const buttons = [];
 
-                // Row 2: 音量
-                { label: '🔉 Vol-', action: 'vol_down' },
-                { label: '🔊 Vol+', action: 'vol_up' },
-                { label: '🔇 Mute', action: 'mute' },
-                { label: '⏹️ Esc', action: 'escape_key' }
+            // --- 1段目: コマ送り & 音量 & 閉じる ---
+            // 左端: コマ戻し (,)
+            buttons.push(api.createButton("◀ 1F", () => api.socket.emit('key', { key: ',' }), {
+                gridColumn: "1 / span 10", gridRow: "1", bg: "#2c3e50"
+            }));
+            
+            // 中央(再生ボタンの上): 音量系
+            buttons.push(api.createButton("Vol -", () => api.socket.emit('relay', { type: 'video_cmd', action: 'vol_down' }), {
+                gridColumn: "11 / span 10", gridRow: "1", bg: "#444"
+            }));
+            buttons.push(api.createButton("消音", () => api.socket.emit('relay', { type: 'video_cmd', action: 'mute' }), {
+                gridColumn: "21 / span 10", gridRow: "1", bg: "#444"
+            }));
+            buttons.push(api.createButton("Vol +", () => api.socket.emit('relay', { type: 'video_cmd', action: 'vol_up' }), {
+                gridColumn: "31 / span 10", gridRow: "1", bg: "#444"
+            }));
+
+            // 右側: コマ送り (.)
+            buttons.push(api.createButton("1F ▶", () => api.socket.emit('key', { key: '.' }), {
+                gridColumn: "41 / span 10", gridRow: "1", bg: "#2c3e50"
+            }));
+
+            // 右端のユーティリティ列 (51-60列)
+            // 1段目: 閉じる
+            buttons.push(api.createButton("✖", () => api.socket.emit('key', { key: 'ctrl+w' }), {
+                gridColumn: "51 / span 10", gridRow: "1", bg: "#ff3b30", disableLongPress: true
+            }));
+            // 2段目: 新規タブ
+            buttons.push(api.createButton("➕", () => api.socket.emit('key', { key: 'ctrl+t' }), {
+                gridColumn: "51 / span 10", gridRow: "2", bg: "#007aff", disableLongPress: true
+            }));
+            // 3-4段目: フルスクリーン (全画面)
+            buttons.push(api.createButton("全画面", () => api.socket.emit('relay', { type: 'video_cmd', action: 'fullscreen' }), {
+                gridColumn: "51 / span 10", gridRow: "3 / span 2", bg: "#28a745", fontSize: "12px", disableLongPress: true
+            }));
+
+            // --- 2〜4段目 メイン操作系 ---
+
+            // 左側: 戻る系
+            const backSkips = [
+                { label: "◀ 2s", val: 2, row: 2 },
+                { label: "◀ 10s", val: 10, row: 3 },
+                { label: "◀ 30s", val: 30, row: 4 }
             ];
-
-            return buttons.map(b => {
-                return api.createButton(b.label, () => {
-                    if (b.action === 'escape_key') {
-                        // Escapeはキー送信（全画面解除等）
-                        api.socket.emit('key', { key: 'escape' });
-                    } else {
-                        // videoタグ操作コマンドをリレー
-                        api.socket.emit('relay', { type: 'video_cmd', action: b.action });
-                    }
-                });
+            backSkips.forEach(s => {
+                buttons.push(api.createButton(s.label, () => api.socket.emit('relay', { type: 'video_cmd', action: 'seek_backward', seconds: s.val }), {
+                    gridColumn: "1 / span 10", gridRow: s.row.toString(), bg: "#2c3e50"
+                }));
             });
+
+            // 中央: 再生
+            buttons.push(api.createButton("PLAY / PAUSE", () => api.socket.emit('relay', { type: 'video_cmd', action: 'play_pause' }), {
+                gridColumn: "11 / span 30", gridRow: "2 / span 3",
+                bg: "#007aff", fontSize: "18px", fontWeight: "bold", borderRadius: "15px"
+            }));
+
+            // 右側: 進む系
+            const forwardSkips = [
+                { label: "2s ▶", val: 2, row: 2 },
+                { label: "10s ▶", val: 10, row: 3 },
+                { label: "30s ▶", val: 30, row: 4 }
+            ];
+            forwardSkips.forEach(s => {
+                buttons.push(api.createButton(s.label, () => api.socket.emit('relay', { type: 'video_cmd', action: 'seek_forward', seconds: s.val }), {
+                    gridColumn: "41 / span 10", gridRow: s.row.toString(), bg: "#2c3e50"
+                }));
+            });
+
+            return buttons;
         }
     });
 })();

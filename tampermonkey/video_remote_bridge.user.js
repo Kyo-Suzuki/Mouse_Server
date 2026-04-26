@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - Universal Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.13.1
+// @version      0.13.2
 // @description  Mouse ServerのリモコンからブラウザをJS操作で制御する汎用ブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*.youtube.com/*
@@ -22,6 +22,7 @@
     // ==========================================
     const MOUSE_SERVER_URL = 'https://YOUR-PC.local:5000';
     const FORCE_CONNECTION = true; // trueにすると、iPhoneが繋がっていなくても常時接続します
+    const GIVE_UP_TIMEOUT = 5000;  // サーバー不在時に自動接続を諦めるまでの時間（ミリ秒）。0にすると永遠に再試行します
 
     // ==========================================
     // カテゴリ定義 (Single Source of Truth)
@@ -35,7 +36,7 @@
             domains: ['www.youtube.com'],
             // 接続を開始するトリガー条件（要素の存在チェックなど）
             condition: () => !!document.querySelector('video'),
-            
+
             actions: {
                 // 1. 全サイトで共通して使える標準的な操作
                 common: {
@@ -72,10 +73,10 @@
     const currentHost = location.hostname;
     // 現在のドメインが、いずれかのカテゴリの対象ドメインに含まれているか確認
     const activeCategories = CATEGORIES.filter(cat => cat.domains.includes(currentHost));
-    
+
     if (activeCategories.length === 0) {
         // リストにないサイトなら、余計な処理をせず0.001秒で即座に終了する
-        return; 
+        return;
     }
 
     console.log(`[🔵 Mouse Server Bridge] 対象サイト確認: ${currentHost}`);
@@ -84,9 +85,12 @@
     // 接続・監視ロジック
     // ==========================================
     let socket = null;
+    let hasGivenUp = false; // 諦めフラグ
 
     // サーバーへの接続管理（条件を満たしている時のみ接続）
     function manageConnection() {
+        if (hasGivenUp) return; // 既に諦めている場合は何もしない
+
         const isFullscreen = !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
         const shouldBeActive = document.hasFocus() || isFullscreen;
 
@@ -112,8 +116,8 @@
             return;
         }
 
-        // 既に接続済み、または接続試行中なら何もしない
-        if (socket && (socket.connected || socket.connecting)) return;
+        // 既にソケットが存在するなら何もしない（接続済み、または接続タイムアウト待ち状態）
+        if (socket) return;
 
         // @require で読み込まれた io をチェック
         if (typeof window.io === 'undefined') {
@@ -121,15 +125,13 @@
             return;
         }
 
-        // 条件クリア：接続開始
-        if (socket) { socket.disconnect(); socket = null; }
+        // ------------------------------------------
 
         console.log('[🔵 Mouse Server Bridge] 接続試行...');
         socket = window.io(MOUSE_SERVER_URL, {
             query: { type: 'relay' },
-            reconnection: true,
-            reconnectionAttempts: 0,
-            timeout: 5000,
+            reconnection: false, // 自動再試行は独自に管理するためfalse
+            timeout: GIVE_UP_TIMEOUT > 0 ? GIVE_UP_TIMEOUT : 5000,
             transports: ['websocket'],
             secure: true
         });
@@ -150,18 +152,18 @@
         // サーバーからのコマンド受信と実行 (Routing)
         socket.on('relay', (data) => {
             if (!document.hasFocus()) return;
-            
+
             // ※現在は video_cmd のみを対象としたルーティング
             if (data.type === 'video_cmd') {
                 const videoCat = readyCategories.find(c => c.id === 'video_module');
                 if (!videoCat) return;
-                
+
                 const v = document.querySelector('video');
                 if (!v) return;
 
                 const action = data.action;
                 let handler = null;
-                
+
                 // コマンド優先順位解決: ①サイト専用の上書き → ②カテゴリ共通
                 if (videoCat.actions.overrides[currentHost] && videoCat.actions.overrides[currentHost][action]) {
                     handler = videoCat.actions.overrides[currentHost][action];
@@ -183,8 +185,17 @@
             console.error('[❌ Mouse Server Bridge] 接続失敗:', err.message);
             socket.disconnect();
             socket = null;
+
+            // タイムアウト設定がある場合、一度失敗したら以降は諦める
+            if (GIVE_UP_TIMEOUT > 0) {
+                hasGivenUp = true;
+                console.log(`[🛑 Mouse Server Bridge] サーバーが応答しないため、自動接続を停止しました。（再試行するにはページをリロードしてください）`);
+            }
         });
-        socket.on('disconnect', () => console.log('[❌ Mouse Server Bridge] 切断済'));
+        socket.on('disconnect', () => {
+            console.log('[❌ Mouse Server Bridge] 切断済');
+            socket = null; // 切断されたら次回のチェックで再接続できるようにリセット
+        });
     }
 
     // ==========================================

@@ -188,11 +188,10 @@ function createButton(label, onClick, style = {}) {
     const btn = document.createElement('div');
     btn.className = 'module-btn';
     btn.innerHTML = label;
-    if (style.color) btn.style.color = style.color;
-    if (style.bg) btn.style.backgroundColor = style.bg;
-    if (style.gridArea) btn.style.gridArea = style.gridArea;
+    if (style.bg) style.backgroundColor = style.bg;
+    Object.assign(btn.style, style);
 
-    setupButton(btn, onClick, style.bg || '');
+    setupButton(btn, onClick, btn.style.backgroundColor || '');
     return btn;
 }
 

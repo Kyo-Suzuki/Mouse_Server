@@ -7,6 +7,15 @@ const viewport = document.getElementById('modules-viewport');
 window.MODULE_REGISTRY = window.MODULE_REGISTRY || [];
 let isModulesLoading = false;
 
+// --- エンジン設定パラメータ ---
+const ENGINE_CONFIG = {
+    LONG_PRESS_DELAY: 400,   // 長押し判定までの時間(ms)
+    REPEAT_INTERVAL: 30,     // 連打の間隔(ms)
+    SWIPE_THRESHOLD: 5,      // スワイプとみなす移動距離(px)
+    ACTIVE_BRIGHTNESS: 1.4,  // 押下時の明るさ
+    ACTIVE_SCALE: 0.96       // 押下時の縮小率
+};
+
 // タイムアウト付きfetch
 function fetchWithTimeout(url, ms = 4000) {
     const controller = new AbortController();
@@ -151,6 +160,7 @@ function setupButton(btn, onClick, options = {}) {
     let isRepeating = false;
     let repeatTimer = null;
     let repeatInterval = null;
+    let startX = 0, startY = 0;
 
     const stopAction = () => {
         clearTimeout(repeatTimer);
@@ -169,35 +179,42 @@ function setupButton(btn, onClick, options = {}) {
     btn.addEventListener('touchstart', (e) => {
         touchStarted = true;
         isRepeating = false;
-        
-        btn.style.filter = 'brightness(1.4)';
-        btn.style.transform = 'scale(0.96)';
+        const t = e.touches[0];
+        startX = t.clientX;
+        startY = t.clientY;
+
+        btn.style.filter = `brightness(${ENGINE_CONFIG.ACTIVE_BRIGHTNESS})`;
+        btn.style.transform = `scale(${ENGINE_CONFIG.ACTIVE_SCALE})`;
 
         // 強制キャンセル用の関数を登録
         window.ACTIVE_BUTTON_CANCELS.push(cancelTouch);
 
-        // 350ms 押し続けたら長押しモード開始
+        // 長押し判定開始
         repeatTimer = setTimeout(() => {
             isRepeating = true;
-            onClick(); // 1回目
+            onClick();
             repeatInterval = setInterval(() => {
-                onClick(); // 2回目以降
-            }, 50);
-        }, 350);
+                onClick();
+            }, ENGINE_CONFIG.REPEAT_INTERVAL);
+        }, ENGINE_CONFIG.LONG_PRESS_DELAY);
     });
 
     btn.addEventListener('touchmove', (e) => {
         if (!touchStarted) return;
-        // ※ スクロールによる強制キャンセルがメインになるため、
-        // ここでは念のためボタン外に指が出た時だけキャンセルする
         const t = e.touches[0];
+
+        // 判定1: 移動距離のチェック
+        const dx = Math.abs(t.clientX - startX);
+        const dy = Math.abs(t.clientY - startY);
+
+        // 判定2: エリア外チェック
         const rect = btn.getBoundingClientRect();
         const inside = (
             t.clientX >= rect.left && t.clientX <= rect.right &&
             t.clientY >= rect.top && t.clientY <= rect.bottom
         );
 
-        if (!inside) {
+        if (dx > ENGINE_CONFIG.SWIPE_THRESHOLD || dy > ENGINE_CONFIG.SWIPE_THRESHOLD || !inside) {
             cancelTouch();
         }
     });
@@ -220,13 +237,13 @@ function createButton(label, onClick, style = {}) {
     const btn = document.createElement('div');
     btn.className = 'module-btn';
     btn.innerHTML = label;
-    
+
     // 背景色のエイリアス
     if (style.bg) {
         btn.style.backgroundColor = style.bg;
         delete style.bg;
     }
-    
+
     // 全スタイル適用 (gridRow, gridColumn, fontSize等)
     Object.assign(btn.style, style);
 

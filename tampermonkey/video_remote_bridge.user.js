@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - Universal Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.13.4
+// @version      0.13.5
 // @description  Mouse ServerのリモコンからブラウザをJS操作で制御する汎用ブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*.youtube.com/*
@@ -22,7 +22,7 @@
     // ==========================================
     const MOUSE_SERVER_URL = 'https://YOUR-PC.local:5000';
     const FORCE_CONNECTION = true; // trueにすると、iPhoneが繋がっていなくても常時接続します
-    const GIVE_UP_TIMEOUT = 5000;  // サーバー不在時に自動接続を諦めるまでの時間（ミリ秒）。0にすると永遠に再試行します
+    const GIVE_UP_TIMEOUT = 5000; // サーバー不在時に自動接続を諦めるまでの時間（ミリ秒）。0にすると永遠に再試行します
 
     // ==========================================
     // カテゴリ定義 (Single Source of Truth)
@@ -40,12 +40,12 @@
             actions: {
                 // 1. 全サイトで共通して使える標準的な操作
                 common: {
-                    'play_pause': (v) => v.paused ? v.play().catch(e => console.error(e)) : v.pause(),
-                    'seek_forward': (v, data) => v.currentTime += (data.seconds || 10),
-                    'seek_backward': (v, data) => v.currentTime -= (data.seconds || 10),
-                    'vol_up': (v) => v.volume = Math.min(1, v.volume + 0.1),
-                    'vol_down': (v) => v.volume = Math.max(0, v.volume - 0.1),
-                    'mute': (v) => v.muted = !v.muted,
+                    'play_pause': (v) => { v.paused ? v.play().catch(e => console.error(e)) : v.pause(); },
+                    'seek_forward': (v, data) => { v.currentTime += (data.seconds || 10); },
+                    'seek_backward': (v, data) => { v.currentTime -= (data.seconds || 10); },
+                    'vol_up': (v) => { v.volume = Math.min(1, v.volume + 0.1); },
+                    'vol_down': (v) => { v.volume = Math.max(0, v.volume - 0.1); },
+                    'mute': (v) => { v.muted = !v.muted; },
                     'fullscreen': (v) => {
                         // "f" キー入力をエミュレートしてサイト側のフルスクリーン機能をトリガー
                         const fEvent = new KeyboardEvent('keydown', {

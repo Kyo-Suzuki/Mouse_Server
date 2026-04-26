@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         Mouse Server - Universal Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.13.0
+// @version      0.13.1
 // @description  Mouse ServerのリモコンからブラウザをJS操作で制御する汎用ブリッジスクリプト
 // @author       Mouse Server
-// @match        *://*/*
+// @match        *://*.youtube.com/*
+// @require      https://cdn.socket.io/4.7.2/socket.io.min.js
 // @connect      YOUR-PC.local
 // @grant        none
 // @run-at       document-idle
@@ -83,20 +84,6 @@
     // 接続・監視ロジック
     // ==========================================
     let socket = null;
-    let isLoadingLib = false;
-
-    // Socket.IO ライブラリの読み込み（排他制御付き）
-    function loadSocketLib(callback) {
-        if (window.io) return callback();
-        if (isLoadingLib) return;
-        isLoadingLib = true;
-
-        const script = document.createElement('script');
-        script.src = 'https://cdn.socket.io/4.7.2/socket.io.min.js';
-        script.onload = () => { isLoadingLib = false; callback(); };
-        script.onerror = () => { isLoadingLib = false; console.error('[❌ Mouse Server Bridge] Socket.IO読込失敗'); };
-        document.head.appendChild(script);
-    }
 
     // サーバーへの接続管理（条件を満たしている時のみ接続）
     function manageConnection() {
@@ -128,73 +115,76 @@
         // 既に接続済み、または接続試行中なら何もしない
         if (socket && (socket.connected || socket.connecting)) return;
 
+        // @require で読み込まれた io をチェック
+        if (typeof window.io === 'undefined') {
+            console.error('[❌ Mouse Server Bridge] Socket.IOが見つかりません。@requireが正しく機能しているか確認してください。');
+            return;
+        }
+
         // 条件クリア：接続開始
-        loadSocketLib(() => {
-            if (socket && socket.connected) return;
-            if (socket) { socket.disconnect(); socket = null; }
+        if (socket) { socket.disconnect(); socket = null; }
 
-            console.log('[🔵 Mouse Server Bridge] 接続試行...');
-            socket = window.io(MOUSE_SERVER_URL, {
-                query: { type: 'relay' },
-                reconnection: true,
-                reconnectionAttempts: 0,
-                timeout: 5000,
-                transports: ['websocket'],
-                secure: true
-            });
+        console.log('[🔵 Mouse Server Bridge] 接続試行...');
+        socket = window.io(MOUSE_SERVER_URL, {
+            query: { type: 'relay' },
+            reconnection: true,
+            reconnectionAttempts: 0,
+            timeout: 5000,
+            transports: ['websocket'],
+            secure: true
+        });
 
-            socket.on('server_status', (data) => {
-                const total = data.clients || 0;
-                if (FORCE_CONNECTION) {
-                    console.log('[✅ Mouse Server Bridge] 常時接続中');
-                } else if (total > 1) {
-                    console.log('[✅ Mouse Server Bridge] リモコン検出: 接続維持');
-                } else {
-                    console.log('[💤 Mouse Server Bridge] リモコン不在: 待機状態');
-                    socket.disconnect();
-                    socket = null;
-                }
-            });
-
-            // サーバーからのコマンド受信と実行 (Routing)
-            socket.on('relay', (data) => {
-                if (!document.hasFocus()) return;
-                
-                // ※現在は video_cmd のみを対象としたルーティング
-                if (data.type === 'video_cmd') {
-                    const videoCat = readyCategories.find(c => c.id === 'video_module');
-                    if (!videoCat) return;
-                    
-                    const v = document.querySelector('video');
-                    if (!v) return;
-
-                    const action = data.action;
-                    let handler = null;
-                    
-                    // コマンド優先順位解決: ①サイト専用の上書き → ②カテゴリ共通
-                    if (videoCat.actions.overrides[currentHost] && videoCat.actions.overrides[currentHost][action]) {
-                        handler = videoCat.actions.overrides[currentHost][action];
-                    } else if (videoCat.actions.common[action]) {
-                        handler = videoCat.actions.common[action];
-                    }
-
-                    if (handler) {
-                        console.log(`[🎬 Mouse Server Bridge] 操作実行: ${action}`);
-                        handler(v, data);
-                    } else {
-                        console.warn(`[⚠️ Mouse Server Bridge] 未定義のコマンド: ${action}`);
-                    }
-                }
-            });
-
-            socket.on('connect', () => console.log('[📡 Mouse Server Bridge] サーバー到達(接続完了)'));
-            socket.on('connect_error', (err) => {
-                console.error('[❌ Mouse Server Bridge] 接続失敗:', err.message);
+        socket.on('server_status', (data) => {
+            const total = data.clients || 0;
+            if (FORCE_CONNECTION) {
+                console.log('[✅ Mouse Server Bridge] 常時接続中');
+            } else if (total > 1) {
+                console.log('[✅ Mouse Server Bridge] リモコン検出: 接続維持');
+            } else {
+                console.log('[💤 Mouse Server Bridge] リモコン不在: 待機状態');
                 socket.disconnect();
                 socket = null;
-            });
-            socket.on('disconnect', () => console.log('[❌ Mouse Server Bridge] 切断済'));
+            }
         });
+
+        // サーバーからのコマンド受信と実行 (Routing)
+        socket.on('relay', (data) => {
+            if (!document.hasFocus()) return;
+            
+            // ※現在は video_cmd のみを対象としたルーティング
+            if (data.type === 'video_cmd') {
+                const videoCat = readyCategories.find(c => c.id === 'video_module');
+                if (!videoCat) return;
+                
+                const v = document.querySelector('video');
+                if (!v) return;
+
+                const action = data.action;
+                let handler = null;
+                
+                // コマンド優先順位解決: ①サイト専用の上書き → ②カテゴリ共通
+                if (videoCat.actions.overrides[currentHost] && videoCat.actions.overrides[currentHost][action]) {
+                    handler = videoCat.actions.overrides[currentHost][action];
+                } else if (videoCat.actions.common[action]) {
+                    handler = videoCat.actions.common[action];
+                }
+
+                if (handler) {
+                    console.log(`[🎬 Mouse Server Bridge] 操作実行: ${action}`);
+                    handler(v, data);
+                } else {
+                    console.warn(`[⚠️ Mouse Server Bridge] 未定義のコマンド: ${action}`);
+                }
+            }
+        });
+
+        socket.on('connect', () => console.log('[📡 Mouse Server Bridge] サーバー到達(接続完了)'));
+        socket.on('connect_error', (err) => {
+            console.error('[❌ Mouse Server Bridge] 接続失敗:', err.message);
+            socket.disconnect();
+            socket = null;
+        });
+        socket.on('disconnect', () => console.log('[❌ Mouse Server Bridge] 切断済'));
     }
 
     // ==========================================

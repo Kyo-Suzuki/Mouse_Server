@@ -10,7 +10,7 @@ let wrapper = document.getElementById('modules-wrapper');
 if (!wrapper) {
     wrapper = document.createElement('div');
     wrapper.id = 'modules-wrapper';
-    wrapper.style.transition = 'height 0.3s cubic-bezier(0.25, 1, 0.5, 1)';
+    wrapper.style.transition = 'height 0.2s cubic-bezier(0.25, 1, 0.5, 1)';
     wrapper.style.overflow = 'hidden';
     wrapper.style.width = '100%';
     wrapper.style.height = '80px'; // ロード中の仮の高さ（1000pxが露出するのを防ぐ）
@@ -285,9 +285,11 @@ function adjustHeight() {
     const slides = viewport.getElementsByClassName('module-slide');
     const targetSlide = slides[index];
     if (targetSlide) {
-        const height = targetSlide.style.height || `${targetSlide.scrollHeight}px`;
-        // ビューポートではなく、外側のラッパーの高さを変更する
-        wrapper.style.height = height;
+        const newHeight = targetSlide.style.height || `${targetSlide.scrollHeight}px`;
+        // 現在の高さと異なる場合のみ更新（ブラウザの再計算負荷を軽減）
+        if (wrapper.style.height !== newHeight) {
+            wrapper.style.height = newHeight;
+        }
     }
 }
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - Universal Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.13.8
+// @version      0.14.7
 // @description  Mouse ServerのリモコンからブラウザをJS操作で制御する汎用ブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*.youtube.com/*
@@ -32,10 +32,17 @@
         {
             id: 'video_module',
             name: 'video',
-            // 起動を許可する対象ドメインリスト
-            domains: ['www.youtube.com'],
-            // 接続を開始するトリガー条件（要素の存在チェックなど）
-            condition: () => location.pathname.startsWith('/watch') && !!document.querySelector('video'),
+            // 【ドメイン : そのサイト独自の判定条件】のペアで記述
+            targets: {
+                'www.youtube.com': () => location.pathname.startsWith('/watch'),
+                'm.youtube.com': () => location.pathname.startsWith('/watch'),
+            },
+            // 全サイト共通の判定（video要素があるか等）
+            condition: function () {
+                const host = location.hostname;
+                const check = this.targets[host];
+                return check && check() && !!document.querySelector('video');
+            },
 
             actions: {
                 // 1. 全サイトで共通して使える標準的な操作
@@ -63,8 +70,8 @@
     // 1. ドメイン判定 (Early Exit ガード)
     // ==========================================
     const currentHost = location.hostname;
-    // 現在のドメインが、いずれかのカテゴリの対象ドメインに含まれているか確認
-    const activeCategories = CATEGORIES.filter(cat => cat.domains.includes(currentHost));
+    // 現在のドメインが、いずれかのカテゴリの対象ターゲットに含まれているか確認
+    const activeCategories = CATEGORIES.filter(cat => currentHost in cat.targets);
 
     if (activeCategories.length === 0) {
         // リストにないサイトなら、余計な処理をせず0.001秒で即座に終了する

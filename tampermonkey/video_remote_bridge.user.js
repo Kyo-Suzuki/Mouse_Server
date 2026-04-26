@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - Universal Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.13.7
+// @version      0.13.8
 // @description  Mouse ServerのリモコンからブラウザをJS操作で制御する汎用ブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*.youtube.com/*
@@ -35,7 +35,7 @@
             // 起動を許可する対象ドメインリスト
             domains: ['www.youtube.com'],
             // 接続を開始するトリガー条件（要素の存在チェックなど）
-            condition: () => !!document.querySelector('video'),
+            condition: () => location.pathname.startsWith('/watch') && !!document.querySelector('video'),
 
             actions: {
                 // 1. 全サイトで共通して使える標準的な操作

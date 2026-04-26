@@ -13,13 +13,19 @@ if (!wrapper) {
     wrapper.style.transition = 'height 0.2s cubic-bezier(0.25, 1, 0.5, 1)';
     wrapper.style.overflow = 'hidden';
     wrapper.style.width = '100%';
-    wrapper.style.height = '80px'; // ロード中の仮の高さ（1000pxが露出するのを防ぐ）
+    wrapper.style.height = '80px'; 
     wrapper.style.borderBottom = '1px solid #333';
+    wrapper.style.position = 'relative'; // ドットの配置用
     
     viewport.parentNode.insertBefore(wrapper, viewport);
     wrapper.appendChild(viewport);
+
+    // ドットコンテナの作成
+    const dotsContainer = document.createElement('div');
+    dotsContainer.id = 'page-dots';
+    wrapper.appendChild(dotsContainer);
     
-    // Viewportは固定の巨大な高さを持たせ、伸縮させない（スクロール物理エンジンの崩壊を回避）
+    // Viewportは固定の巨大な高さを持たせ、伸縮させない
     viewport.style.height = '1000px';
     viewport.style.minHeight = '1000px';
     viewport.style.transition = 'none';
@@ -137,6 +143,9 @@ async function loadModules(fromConnect = false) {
 // モジュールのレンダリング
 function renderModules() {
     viewport.innerHTML = '';
+    const dotsContainer = document.getElementById('page-dots');
+    if (dotsContainer) dotsContainer.innerHTML = ''; // ドットをリセット
+
     window.MODULE_REGISTRY.sort((a, b) => (a.order || 99) - (b.order || 99));
 
     const api = {
@@ -144,7 +153,7 @@ function renderModules() {
         createButton: (label, onClick, style) => createButton(label, onClick, style)
     };
 
-    window.MODULE_REGISTRY.forEach(mod => {
+    window.MODULE_REGISTRY.forEach((mod, index) => {
         if (typeof mod.init === 'function') {
             mod.init(socket);
         }
@@ -162,20 +171,58 @@ function renderModules() {
             slide.appendChild(content);
         }
         viewport.appendChild(slide);
+
+        // ドットの生成
+        if (dotsContainer) {
+            const dot = document.createElement('div');
+            dot.className = 'dot';
+            if (index === 0) dot.classList.add('active');
+            dotsContainer.appendChild(dot);
+        }
     });
     adjustHeight();
 }
 
 // アクティブなボタンのキャンセル関数を保持する配列
 window.ACTIVE_BUTTON_CANCELS = [];
+let dotHideTimer = null;
 
 // 画面が1ミリでもスクロールしたら強制キャンセル ＆ 半分過ぎたら高さ更新
 viewport.addEventListener('scroll', () => {
     adjustHeight();
 
+    // ページインジケーターの更新
+    const dotsContainer = document.getElementById('page-dots');
+    if (dotsContainer) {
+        dotsContainer.classList.add('visible');
+        
+        const clientWidth = viewport.clientWidth;
+        if (clientWidth > 0) {
+            const index = Math.round(viewport.scrollLeft / clientWidth);
+            const dots = dotsContainer.getElementsByClassName('dot');
+            Array.from(dots).forEach((dot, i) => {
+                dot.classList.toggle('active', i === index);
+            });
+        }
+
+        // 一定時間後にも念のため非表示にする（scrollendが来ない場合用）
+        clearTimeout(dotHideTimer);
+        dotHideTimer = setTimeout(() => {
+            dotsContainer.classList.remove('visible');
+        }, 500);
+    }
+
     if (window.ACTIVE_BUTTON_CANCELS.length > 0) {
         window.ACTIVE_BUTTON_CANCELS.forEach(cancelFn => cancelFn());
         window.ACTIVE_BUTTON_CANCELS = [];
+    }
+});
+
+// スワイプが完全に停止した瞬間にインジケーターを消す
+viewport.addEventListener('scrollend', () => {
+    const dotsContainer = document.getElementById('page-dots');
+    if (dotsContainer) {
+        dotsContainer.classList.remove('visible');
     }
 });
 

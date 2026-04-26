@@ -235,6 +235,40 @@
 
 
 
+        /* Page Indicator Dots */
+        #page-dots {
+            position: absolute;
+            bottom: 2px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 8px;
+            pointer-events: none;
+            z-index: 2000;
+            opacity: 0;
+            transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            background: rgba(0, 0, 0, 0.2);
+            padding: 4px 12px;
+            border-radius: 20px;
+            backdrop-filter: blur(2px);
+            -webkit-backdrop-filter: blur(2px);
+        }
+        #page-dots.visible {
+            opacity: 1;
+        }
+        .dot {
+            width: 5px;
+            height: 5px;
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 50%;
+            transition: all 0.2s;
+        }
+        .dot.active {
+            background: rgba(255, 255, 255, 0.7);
+            transform: scale(1.3);
+            box-shadow: 0 0 6px rgba(255, 255, 255, 0.2);
+        }
+
         /* Default F-Key Grid Layout (Fallback if no JS) */
         .grid-7-col {
             grid-template-columns: repeat(7, 1fr);

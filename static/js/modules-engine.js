@@ -137,18 +137,10 @@ function renderModules() {
 // 共通部品: ボタン操作ロジックの適用
 function setupButton(btn, onClick, options = {}) {
     let touchStarted = false;
+    let isRepeating = false;
     let repeatTimer = null;
     let repeatInterval = null;
-
-    const startAction = () => {
-        onClick();
-        // 長押しで連打開始 (350ms後に開始、以降50ms間隔)
-        repeatTimer = setTimeout(() => {
-            repeatInterval = setInterval(() => {
-                onClick();
-            }, 50);
-        }, 350);
-    };
+    let startX = 0, startY = 0;
 
     const stopAction = () => {
         clearTimeout(repeatTimer);
@@ -159,20 +151,32 @@ function setupButton(btn, onClick, options = {}) {
 
     btn.addEventListener('touchstart', (e) => {
         touchStarted = true;
-        btn.style.filter = 'brightness(1.4)'; // 色を問わず明るくする
-        btn.style.transform = 'scale(0.96)';   // 押し込み感
-        startAction();
+        isRepeating = false;
+        const t = e.touches[0];
+        startX = t.clientX;
+        startY = t.clientY;
+        
+        btn.style.filter = 'brightness(1.4)';
+        btn.style.transform = 'scale(0.96)';
+
+        // 350ms 押し続けたら長押しモード開始
+        repeatTimer = setTimeout(() => {
+            isRepeating = true;
+            onClick(); // 1回目
+            repeatInterval = setInterval(() => {
+                onClick(); // 2回目以降
+            }, 50);
+        }, 350);
     });
 
     btn.addEventListener('touchmove', (e) => {
         if (!touchStarted) return;
         const t = e.touches[0];
-        const rect = btn.getBoundingClientRect();
-        const inside = (
-            t.clientX >= rect.left && t.clientX <= rect.right &&
-            t.clientY >= rect.top && t.clientY <= rect.bottom
-        );
-        if (!inside) {
+        const dx = Math.abs(t.clientX - startX);
+        const dy = Math.abs(t.clientY - startY);
+
+        // 10px以上動いたらスワイプとみなしてキャンセル
+        if (dx > 10 || dy > 10) {
             touchStarted = false;
             btn.style.filter = '';
             btn.style.transform = '';
@@ -182,6 +186,10 @@ function setupButton(btn, onClick, options = {}) {
 
     btn.addEventListener('touchend', (e) => {
         e.preventDefault();
+        // 長押しモードに入っていなかった場合のみ、離した瞬間に1回実行
+        if (touchStarted && !isRepeating) {
+            onClick();
+        }
         touchStarted = false;
         btn.style.filter = '';
         btn.style.transform = '';

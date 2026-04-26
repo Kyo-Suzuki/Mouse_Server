@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - Universal Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.14.7
+// @version      0.14.8
 // @description  Mouse ServerのリモコンからブラウザをJS操作で制御する汎用ブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*.youtube.com/*
@@ -37,12 +37,8 @@
                 'www.youtube.com': () => location.pathname.startsWith('/watch'),
                 'm.youtube.com': () => location.pathname.startsWith('/watch'),
             },
-            // 全サイト共通の判定（video要素があるか等）
-            condition: function () {
-                const host = location.hostname;
-                const check = this.targets[host];
-                return check && check() && !!document.querySelector('video');
-            },
+            // 動作条件（ビデオ要素が存在するかどうかだけを見る）
+            condition: () => !!document.querySelector('video'),
 
             actions: {
                 // 1. 全サイトで共通して使える標準的な操作
@@ -104,8 +100,11 @@
         }
 
         // --- 動作条件の確認 ---
-        // 対象ドメインであっても、condition(videoタグの存在等)を満たすカテゴリが1つでもあるか？
-        const readyCategories = activeCategories.filter(cat => cat.condition());
+        // 1. targets[ドメイン]() でページ条件（URL等）に合致し、かつ
+        // 2. condition() で要素条件（videoタグの存在等）を満たしているカテゴリを抽出
+        const readyCategories = activeCategories.filter(cat =>
+            cat.targets[currentHost]() && cat.condition()
+        );
         if (readyCategories.length === 0) {
             // 条件を満たしていない場合は接続しない（既に繋がっていれば切る）
             if (socket) {

@@ -472,6 +472,58 @@ class MainWindow(QMainWindow):
         # 初回起動は設定されたポートを使用
         QTimer.singleShot(100, self.toggle_server)
 
+        self.last_app = ""
+
+        # アクティブアプリ監視タイマー
+        self.app_timer = QTimer(self)
+        self.app_timer.timeout.connect(self.update_active_app)
+        self.app_timer.start(1000) # 1秒ごとに更新
+
+    def update_active_app(self):
+        try:
+            hwnd = ctypes.windll.user32.GetForegroundWindow()
+            if not hwnd:
+                self.active_app_val.setText("(なし)")
+                return
+
+            pid = ctypes.c_ulong()
+            ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            
+            # プロセスハンドルを取得
+            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+            h_process = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+            
+            if h_process:
+                try:
+                    buf_size = ctypes.c_ulong(1024)
+                    buf = ctypes.create_unicode_buffer(buf_size.value)
+                    if ctypes.windll.kernel32.QueryFullProcessImageNameW(h_process, 0, buf, ctypes.byref(buf_size)):
+                        full_path = buf.value
+                        app_name = os.path.basename(full_path)
+                    else:
+                        app_name = "取得失敗"
+                finally:
+                    ctypes.windll.kernel32.CloseHandle(h_process)
+            else:
+                app_name = "アクセス拒否"
+            
+            # ログ画面内の個別表示を更新
+            if hasattr(self, 'current_app_exe_label'):
+                self.current_app_exe_label.setText(app_name)
+            
+            # --- ログ記録の条件チェック ---
+            # 1. アプリ名が前回と違う
+            # 2. 現在「アプリ監視」タブが選択されている (index 1 と仮定。setup_uiで確認)
+            # 3. ウィンドウが表示されている
+            if app_name != self.last_app:
+                if self.tabs.currentWidget() == self.tab_app_monitor and self.isVisible():
+                    timestamp = time.strftime("%H:%M:%S")
+                    self.app_log.append(f"[{timestamp}] {app_name}")
+                self.last_app = app_name
+
+        except Exception:
+            self.active_app_val.setText("エラー")
+
     def setup_ui(self):
         self.setStyleSheet("""
             QMainWindow { background-color: #f5f7fa; }
@@ -590,6 +642,8 @@ class MainWindow(QMainWindow):
         status_grid.addWidget(self.card_monitors)
         dash_layout.addLayout(status_grid)
 
+        # (Active App card was here, now moved to separate tab)
+
         client_card = QFrame()
         client_card.setObjectName("card")
         client_layout = QVBoxLayout(client_card)
@@ -598,6 +652,40 @@ class MainWindow(QMainWindow):
         client_title.setStyleSheet("font-weight: bold; color: #4a5568;")
         client_layout.addWidget(client_title)
         
+        # --- アクティブアプリログタブ (3番目) ---
+        self.tab_app_monitor = QWidget()
+        app_monitor_layout = QVBoxLayout(self.tab_app_monitor)
+        app_monitor_layout.setContentsMargins(18, 18, 18, 18)
+
+        app_header = QHBoxLayout()
+        app_title = QLabel("アクティブアプリ")
+        app_title.setStyleSheet("font-size: 20px; font-weight: 800; color: #1a202c;")
+        app_header.addWidget(app_title)
+        app_header.addStretch()
+        app_monitor_layout.addLayout(app_header)
+
+        # 現在のアクティブexeを表示するカード
+        curr_exe_card = QFrame()
+        curr_exe_card.setObjectName("card")
+        curr_exe_card.setFixedHeight(50)
+        curr_exe_layout = QHBoxLayout(curr_exe_card)
+        curr_exe_layout.addWidget(QLabel("現在:"))
+        self.current_app_exe_label = QLabel("検出中...")
+        self.current_app_exe_label.setStyleSheet("font-weight: bold; color: #007bff; font-size: 14px;")
+        curr_exe_layout.addWidget(self.current_app_exe_label)
+        curr_exe_layout.addStretch()
+        app_monitor_layout.addWidget(curr_exe_card)
+
+        log_card = QFrame()
+        log_card.setObjectName("card")
+        log_layout = QVBoxLayout(log_card)
+        
+        self.app_log = QTextEdit()
+        self.app_log.setReadOnly(True)
+        self.app_log.setStyleSheet("border: none; background: #f8fafc; font-family: 'Consolas', monospace; font-size: 13px; color: #4a5568;")
+        log_layout.addWidget(self.app_log)
+        app_monitor_layout.addWidget(log_card)
+
         self.client_list = QLabel("なし")
         self.client_list.setStyleSheet("color: #718096; font-size: 12px;")
         client_layout.addWidget(self.client_list)
@@ -634,7 +722,8 @@ class MainWindow(QMainWindow):
         log_layout.addWidget(self.log_area)
 
         self.tabs.addTab(self.tab_dash, "ダッシュボード")
-        self.tabs.addTab(self.tab_log, "システムログ")
+        self.tabs.addTab(self.tab_log, "ログ")
+        self.tabs.addTab(self.tab_app_monitor, "アクティブアプリ")
 
         self.btn_toggle.clicked.connect(self.toggle_server)
 

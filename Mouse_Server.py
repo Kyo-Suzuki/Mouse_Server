@@ -778,7 +778,7 @@ class MainWindow(QMainWindow):
         # 接続状況に応じたアイコン色の更新
         types = [c['info'] for c in clients]
         has_controller = 'controller' in types
-        has_relay = 'relay' in types
+        has_relay = any(t.startswith('relay') for t in types)
         
         if has_controller and has_relay: self.update_tray_icon('mixed')
         elif has_controller: self.update_tray_icon('controller')

@@ -185,15 +185,21 @@ class ServerManager(QObject):
         @self.socketio.on('connect')
         def handle_connect():
             ip = request.remote_addr
-            # typeパラメータを取得（デフォルトは unknown）
+            # typeとnameパラメータを取得
             client_type = request.args.get('type', 'unknown')
+            relay_name = request.args.get('name')
+            
+            # relayの場合は [relay:名前] 形式にする
+            info = client_type
+            if client_type == 'relay' and relay_name:
+                info = f"relay:{relay_name}"
             
             self.connected_ips[request.sid] = {
                 'ip': ip,
-                'info': client_type,
+                'info': info,
                 'time': time.strftime('%H:%M:%S')
             }
-            self.log_msg.emit(f"Connected: {ip} [{client_type}]")
+            self.log_msg.emit(f"Connected: {ip} [{info}]")
             self.update_ui_clients()
             self.broadcast_monitor_status(cached_monitor_count, sid=request.sid)
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - Universal Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.13.2
+// @version      0.13.3
 // @description  Mouse ServerのリモコンからブラウザをJS操作で制御する汎用ブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*.youtube.com/*
@@ -31,7 +31,7 @@
     const CATEGORIES = [
         {
             id: 'video_module',
-            name: '動画リモコン',
+            name: 'video',
             // 起動を許可する対象ドメインリスト
             domains: ['www.youtube.com'],
             // 接続を開始するトリガー条件（要素の存在チェックなど）
@@ -129,8 +129,11 @@
 
         console.log('[🔵 Mouse Server Bridge] 接続試行...');
         socket = window.io(MOUSE_SERVER_URL, {
-            query: { type: 'relay' },
-            reconnection: false, // 自動再試行は独自に管理するためfalse
+            query: {
+                type: 'relay',
+                name: readyCategories[0].name
+            },
+            reconnection: false, // 再試行は独自の manageConnection で管理するためfalse
             timeout: GIVE_UP_TIMEOUT > 0 ? GIVE_UP_TIMEOUT : 5000,
             transports: ['websocket'],
             secure: true
@@ -139,7 +142,7 @@
         socket.on('server_status', (data) => {
             const total = data.clients || 0;
             if (FORCE_CONNECTION) {
-                console.log('[✅ Mouse Server Bridge] 常時接続中');
+                console.log('[✅ Mouse Server Bridge] 接続中');
             } else if (total > 1) {
                 console.log('[✅ Mouse Server Bridge] リモコン検出: 接続維持');
             } else {

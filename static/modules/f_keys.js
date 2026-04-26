@@ -33,8 +33,38 @@
                 }));
             }
 
-            // --- 3段目, 4段目は空白 ---
-            // 何も配置しないことで、グリッドの高さだけが確保された空白エリアになります。
+            // --- 3段目・4段目: ナビゲーションエリア ---
+            const icon = {
+                up:    '<svg viewBox="0 0 24 24" width="40" height="40" fill="currentColor"><path d="M12 8l-6 6h12z"/></svg>',
+                down:  '<svg viewBox="0 0 24 24" width="40" height="40" fill="currentColor"><path d="M12 16l6-6H6z"/></svg>',
+                left:  '<svg viewBox="0 0 24 24" width="40" height="40" fill="currentColor"><path d="M8 12l6 6V6z"/></svg>',
+                right: '<svg viewBox="0 0 24 24" width="40" height="40" fill="currentColor"><path d="M16 12l-6-6v12z"/></svg>'
+            };
+
+            const navKeys = [
+                // 左端 (F1の幅: 1-10列)
+                { label: "Home", key: "home",     col: "1 / span 10",  row: "3", bg: "#2c3e50" },
+                { label: "End",  key: "end",      col: "1 / span 10",  row: "4", bg: "#2c3e50" },
+
+                // 中央・十字キー (F2-F5の幅: 11-50列)
+                { label: icon.left,  key: "left",  col: "11 / span 13", row: "3 / span 2", bg: "#444" },
+                { label: icon.up,    key: "up",    col: "24 / span 14", row: "3",          bg: "#444" },
+                { label: icon.down,  key: "down",  col: "24 / span 14", row: "4",          bg: "#444" },
+                { label: icon.right, key: "right", col: "38 / span 13", row: "3 / span 2", bg: "#444" },
+
+                // 右端 (F6の幅: 51-60列)
+                { label: "PgUp", key: "pageup",   col: "51 / span 10", row: "3", bg: "#2c3e50" },
+                { label: "PgDn", key: "pagedown", col: "51 / span 10", row: "4", bg: "#2c3e50" },
+            ];
+
+            navKeys.forEach(n => {
+                buttons.push(api.createButton(n.label, () => api.socket.emit('key', { key: n.key }), {
+                    gridColumn: n.col,
+                    gridRow: n.row,
+                    fontSize: "13px",
+                    bg: n.bg
+                }));
+            });
 
             return buttons;
         }

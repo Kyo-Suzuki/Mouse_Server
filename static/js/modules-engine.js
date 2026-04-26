@@ -214,14 +214,16 @@ function setupButton(btn, onClick, options = {}) {
         // 強制キャンセル用の関数を登録
         window.ACTIVE_BUTTON_CANCELS.push(cancelTouch);
 
-        // 長押し判定開始
-        repeatTimer = setTimeout(() => {
-            isRepeating = true;
-            onClick();
-            repeatInterval = setInterval(() => {
+        // 長押し判定開始 (オプションで無効化されていない場合のみ)
+        if (!options.disableLongPress) {
+            repeatTimer = setTimeout(() => {
+                isRepeating = true;
                 onClick();
-            }, ENGINE_CONFIG.REPEAT_INTERVAL);
-        }, ENGINE_CONFIG.LONG_PRESS_DELAY);
+                repeatInterval = setInterval(() => {
+                    onClick();
+                }, ENGINE_CONFIG.REPEAT_INTERVAL);
+            }, ENGINE_CONFIG.LONG_PRESS_DELAY);
+        }
     });
 
     btn.addEventListener('touchmove', (e) => {
@@ -258,21 +260,22 @@ function setupButton(btn, onClick, options = {}) {
 }
 
 // 共通部品: ボタン作成
-function createButton(label, onClick, style = {}) {
+function createButton(label, onClick, options = {}) {
     const btn = document.createElement('div');
     btn.className = 'module-btn';
     btn.innerHTML = label;
 
-    // 背景色のエイリアス
-    if (style.bg) {
-        btn.style.backgroundColor = style.bg;
-        delete style.bg;
+    // スタイルとオプションを分離
+    const { bg, disableLongPress, ...style } = options;
+
+    if (bg) {
+        btn.style.backgroundColor = bg;
     }
 
     // 全スタイル適用 (gridRow, gridColumn, fontSize等)
     Object.assign(btn.style, style);
 
-    setupButton(btn, onClick);
+    setupButton(btn, onClick, { disableLongPress });
     return btn;
 }
 

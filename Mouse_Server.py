@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QTextEdit, QVBoxLayout
                              QPushButton, QLineEdit, QFrame, QScrollArea, QSizePolicy,
                              QTabWidget)
 from PySide6.QtCore import Qt, Signal, QObject, Slot, QTimer
-from PySide6.QtGui import QIcon, QAction, QPixmap, QColor, QFont, QClipboard, QIntValidator
+from PySide6.QtGui import QIcon, QAction, QPixmap, QColor, QFont, QClipboard, QIntValidator, QTextCursor
 
 def resource_path(relative_path):
     if hasattr(sys, '_MEIPASS'):
@@ -518,7 +518,11 @@ class MainWindow(QMainWindow):
             if app_name != self.last_app:
                 if self.tabs.currentWidget() == self.tab_app_monitor and self.isVisible():
                     timestamp = time.strftime("%H:%M:%S")
-                    self.app_log.append(f"[{timestamp}] {app_name}")
+                    msg = f"[{timestamp}] {app_name}"
+                    # 先頭に挿入
+                    cursor = self.app_log.textCursor()
+                    cursor.movePosition(QTextCursor.Start)
+                    cursor.insertText(msg + "\n")
                 self.last_app = app_name
 
         except Exception:
@@ -682,7 +686,18 @@ class MainWindow(QMainWindow):
         
         self.app_log = QTextEdit()
         self.app_log.setReadOnly(True)
-        self.app_log.setStyleSheet("border: none; background: #f8fafc; font-family: 'Consolas', monospace; font-size: 13px; color: #4a5568;")
+        # 2番目のログタブとスタイルを統一
+        self.app_log.setStyleSheet("""
+            QTextEdit {
+                border: none; 
+                background: #f8fafc; 
+                padding: 10px;
+                font-family: 'Consolas', 'Courier New', monospace;
+                font-size: 11px;
+                line-height: 1.4;
+                color: #4a5568;
+            }
+        """)
         log_layout.addWidget(self.app_log)
         app_monitor_layout.addWidget(log_card)
 
@@ -901,7 +916,12 @@ class MainWindow(QMainWindow):
 
 
     def append_log(self, text):
-        self.log_area.append(f"[{time.strftime('%H:%M:%S')}] {text}")
+        timestamp = time.strftime('%H:%M:%S')
+        msg = f"[{timestamp}] {text}"
+        # 先頭に挿入
+        cursor = self.log_area.textCursor()
+        cursor.movePosition(QTextCursor.Start)
+        cursor.insertText(msg + "\n")
 
     def closeEvent(self, event):
         if self.tray_icon.isVisible():

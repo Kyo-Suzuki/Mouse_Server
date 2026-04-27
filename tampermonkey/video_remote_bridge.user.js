@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - Universal Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.17.0
+// @version      0.17.2
 // @description  Mouse ServerのリモコンからブラウザをJS操作で制御する汎用ブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*.youtube.com/*
@@ -179,16 +179,13 @@
                     console.log(`[🎬 Mouse Server Bridge] 操作実行: ${action}`);
                     handler(v, data);
 
-                    // アクション実行直後に1回だけ現在時間を計算してUIへ送信する（オンデマンド取得）
+                    // アクション実行直後に1回だけ、生データと再生状態をUIへ送信する（オンデマンド取得）
                     if (v && !isNaN(v.currentTime) && !isNaN(v.duration)) {
-                        const fmt = (s) => {
-                            const m = Math.floor(s / 60);
-                            const sec = Math.floor(s % 60).toString().padStart(2, '0');
-                            return `${m}:${sec}`;
-                        };
                         socket.emit('relay', {
                             type: 'video_time_update',
-                            timeStr: `${fmt(v.currentTime)} / ${fmt(v.duration)}`
+                            currentTime: v.currentTime,
+                            duration: v.duration,
+                            isPlaying: !v.paused
                         });
                     }
                 } else {
@@ -197,7 +194,22 @@
             }
         });
 
-        socket.on('connect', () => console.log('[📡 Mouse Server Bridge] サーバー到達(接続完了)'));
+        socket.on('connect', () => {
+            console.log('[📡 Mouse Server Bridge] サーバー到達(接続完了)');
+            // 接続直後に現在時間を送信
+            const v = document.querySelector('video');
+            if (v && !isNaN(v.currentTime) && !isNaN(v.duration)) {
+                socket.emit('relay', {
+                    type: 'video_time_update',
+                    currentTime: v.currentTime,
+                    duration: v.duration,
+                    isPlaying: !v.paused
+                });
+            }
+            // video要素の再生/一時停止/シーク完了 にもフック
+            setupVideoListeners();
+        });
+
         socket.on('connect_error', (err) => {
             console.error('[❌ Mouse Server Bridge] 接続失敗:', err.message);
             socket.disconnect();
@@ -213,6 +225,29 @@
             console.log('[❌ Mouse Server Bridge] 切断済');
             socket = null; // 切断されたら次回のチェックで再接続できるようにリセット
         });
+    }
+
+    // video要素のイベント（play/pause/seeked）に時間送信をフックする
+    let _videoEl = null;
+    function sendVideoTime() {
+        const v = document.querySelector('video');
+        if (!socket || !v || isNaN(v.currentTime) || isNaN(v.duration)) return;
+        socket.emit('relay', {
+            type: 'video_time_update',
+            currentTime: v.currentTime,
+            duration: v.duration,
+            isPlaying: !v.paused
+        });
+    }
+
+    function setupVideoListeners() {
+        const v = document.querySelector('video');
+        if (!v || v === _videoEl) return; // 同じ要素には二重登録しない
+        _videoEl = v;
+        v.addEventListener('play', sendVideoTime);
+        v.addEventListener('pause', sendVideoTime);
+        v.addEventListener('seeked', sendVideoTime);
+        console.log('[🎬 Mouse Server Bridge] video イベントリスナー登録完了');
     }
 
     // ==========================================

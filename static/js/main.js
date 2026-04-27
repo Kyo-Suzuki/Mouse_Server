@@ -50,6 +50,20 @@ socket.on('disconnect', () => {
 });
 
 let isVideoRelayConnected = false;
+let videoTimeInterval = null;
+let simulatedTime = 0;
+let simulatedDuration = 0;
+
+function fmtTime(s) {
+    const m = Math.floor(s / 60);
+    const sec = Math.floor(s % 60).toString().padStart(2, '0');
+    return `${m}:${sec}`;
+}
+
+function updateVideoTimeDisplay() {
+    const tl = document.getElementById('trackpad-label');
+    if (tl) tl.innerText = `${fmtTime(simulatedTime)} / ${fmtTime(simulatedDuration)}`;
+}
 
 socket.on('server_status', (data) => {
     if (data.monitors !== undefined) {
@@ -58,7 +72,9 @@ socket.on('server_status', (data) => {
     if (data.video_relay_connected !== undefined) {
         isVideoRelayConnected = data.video_relay_connected;
         if (!isVideoRelayConnected) {
-            // リレーが存在しない時（PotPlayer時やブラウザ切断時）は常にフォールバック
+            // リレーが切断された時はタイマー停止してTRACKPADに戻す
+            clearInterval(videoTimeInterval);
+            videoTimeInterval = null;
             const tl = document.getElementById('trackpad-label');
             if (tl) tl.innerText = 'TRACKPAD';
         }
@@ -66,10 +82,28 @@ socket.on('server_status', (data) => {
 });
 
 socket.on('relay', (data) => {
-    // リレーから動画の再生時間が送られてきて、かつリレーが有効な時だけ表示
     if (data.type === 'video_time_update' && isVideoRelayConnected) {
-        const tl = document.getElementById('trackpad-label');
-        if (tl) tl.innerText = data.timeStr;
+        clearInterval(videoTimeInterval);
+        videoTimeInterval = null;
+
+        // 新フォーマット: currentTime/duration/isPlaying（生データ）
+        if (typeof data.currentTime === 'number' && typeof data.duration === 'number') {
+            simulatedTime = data.currentTime;
+            simulatedDuration = data.duration;
+            updateVideoTimeDisplay();
+            if (data.isPlaying) {
+                videoTimeInterval = setInterval(() => {
+                    simulatedTime += 1;
+                    if (simulatedTime > simulatedDuration) simulatedTime = simulatedDuration;
+                    updateVideoTimeDisplay();
+                }, 1000);
+            }
+        }
+        // 旧フォーマット: timeStr（文字列）→ 自動カウントアップなしで直接表示
+        else if (typeof data.timeStr === 'string') {
+            const tl = document.getElementById('trackpad-label');
+            if (tl) tl.innerText = data.timeStr;
+        }
     }
 });
 

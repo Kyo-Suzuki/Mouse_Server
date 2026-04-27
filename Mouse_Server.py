@@ -202,7 +202,11 @@ class ServerManager(QObject):
             }
             self.log_msg.emit(f"Connected: {ip} [{info}]")
             self.update_ui_clients()
-            self.broadcast_monitor_status(cached_monitor_count, sid=request.sid)
+            # relay接続時はビデオリレー状態が変わるので全員に通知、それ以外は自分だけに送る
+            if client_type == 'relay':
+                self.broadcast_monitor_status(cached_monitor_count)
+            else:
+                self.broadcast_monitor_status(cached_monitor_count, sid=request.sid)
 
         @self.socketio.on('disconnect')
         def handle_disconnect():

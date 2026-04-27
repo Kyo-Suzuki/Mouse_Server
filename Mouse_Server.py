@@ -26,7 +26,7 @@ from flask_socketio import SocketIO, emit
 from PySide6.QtWidgets import (QApplication, QMainWindow, QTextEdit, QVBoxLayout, 
                              QWidget, QLabel, QSystemTrayIcon, QMenu, QHBoxLayout,
                              QPushButton, QLineEdit, QFrame, QScrollArea, QSizePolicy,
-                             QTabWidget, QCheckBox, QSplitter)
+                             QTabWidget, QCheckBox, QSplitter, QTreeWidget, QTreeWidgetItem)
 from PySide6.QtCore import Qt, Signal, QObject, Slot, QTimer
 from PySide6.QtGui import QIcon, QAction, QPixmap, QColor, QFont, QClipboard, QIntValidator, QTextCursor
 
@@ -776,22 +776,33 @@ class MainWindow(QMainWindow):
         info_label = QLabel("■ モジュール別キーアサイン一覧")
         info_label.setStyleSheet("font-weight: bold; color: #4a5568; margin-bottom: 5px;")
         
-        self.ref_text = QTextEdit()
-        self.ref_text.setReadOnly(True)
-        self.ref_text.setStyleSheet("""
-            QTextEdit {
+        self.ref_tree = QTreeWidget()
+        self.ref_tree.setHeaderLabels(["ボタン / モジュール", "アクション詳細"])
+        self.ref_tree.setColumnWidth(0, 180)
+        self.ref_tree.setStyleSheet("""
+            QTreeWidget {
                 background: #f8fafc; 
                 color: #2d3748; 
-                padding: 15px; 
-                border-radius: 10px;
-                font-family: 'Consolas', 'Courier New', monospace;
-                font-size: 12px;
-                line-height: 1.6;
+                border: 1px solid #e2e8f0;
+                border-radius: 8px;
+                font-family: 'Segoe UI', sans-serif;
+                font-size: 13px;
+                padding: 5px;
+            }
+            QTreeWidget::item { padding: 4px; }
+            QTreeWidget::item:selected { background-color: #e2e8f0; color: #1a202c; }
+            QHeaderView::section {
+                background-color: #edf2f7;
+                color: #4a5568;
+                font-weight: bold;
+                border: none;
+                border-bottom: 1px solid #cbd5e0;
+                padding: 6px;
             }
         """)
         
         info_layout.addWidget(info_label)
-        info_layout.addWidget(self.ref_text)
+        info_layout.addWidget(self.ref_tree)
 
         self.tabs.addTab(self.tab_dash, "ダッシュボード")
         self.tabs.addTab(self.tab_log, "ログ")
@@ -803,59 +814,100 @@ class MainWindow(QMainWindow):
 
     def update_reference(self):
         import re
-        output = []
+        self.ref_tree.clear()
         try:
             modules_dir = os.path.join(self.server.app.static_folder, 'modules')
             if not os.path.exists(modules_dir):
-                self.ref_text.setText("モジュールディレクトリが見つかりません")
+                err_item = QTreeWidgetItem(self.ref_tree)
+                err_item.setText(0, "エラー")
+                err_item.setText(1, "モジュールディレクトリが見つかりません")
                 return
 
             js_files = [f for f in os.listdir(modules_dir) if f.endswith('.js')]
-            for js_name in sorted(js_files):
-                output.append(f"【{js_name}】")
+            modules_data = []
+
+            for js_name in js_files:
                 path = os.path.join(modules_dir, js_name)
                 with open(path, 'r', encoding='utf-8') as f:
                     content = f.read()
                 
-                # createButton のパターンを解析
-                # 第1引数のラベル名と、第2引数の emit 部分を抽出
-                # 例: createButton("ラベル", () => api.socket.emit('smart_key', { ... }))
-                pattern = r'createButton\(\s*["\'](.*?)["\']\s*,\s*\(\)\s*=>\s*api\.socket\.emit\((.*?)\)'
-                for match in re.finditer(pattern, content, re.DOTALL):
-                    label = match.group(1)
-                    raw_emit = match.group(2).strip()
-                    
-                    # 信号の種類ごとに整形
-                    if "'smart_key'" in raw_emit or '"smart_key"' in raw_emit:
-                        # smart_key の辞書部分を簡易解析
-                        output.append(f" - {label}")
-                        # 辞書の中身を改行等で整形
-                        dict_match = re.search(r'\{(.*)\}', raw_emit, re.DOTALL)
-                        if dict_match:
-                            inner = dict_match.group(1).replace('\n', ' ').strip()
-                            # 各ソフトごとの定義を抽出
-                            for part in re.split(r'["\']?\w+\.exe["\']?|default', inner):
-                                part = part.strip().strip(':').strip(',')
-                                if part:
-                                    # キー名やアクション名を抽出
-                                    k = re.search(r'key:\s*["\'](.*?)["\']|action:\s*["\'](.*?)["\']', part)
-                                    if k:
-                                        val = k.group(1) or k.group(2)
-                                        # ソフト名を特定するために元の inner から探し直す
-                                        # (簡易的な表示にする)
-                                        pass
-                            output.append(f"   └ 分岐処理: {inner[:100]}...")
-                    else:
-                        # 通常の key または relay
-                        k = re.search(r'key:\s*["\'](.*?)["\']|action:\s*["\'](.*?)["\']', raw_emit)
-                        val = (k.group(1) or k.group(2)) if k else "特殊操作"
-                        output.append(f" - {label}: {val}")
+                # order を抽出 (デフォルトは 999)
+                order_match = re.search(r'order:\s*(\d+)', content)
+                order_num = int(order_match.group(1)) if order_match else 999
                 
-                output.append("") # ファイル間に空行
+                modules_data.append({
+                    'name': js_name,
+                    'order': order_num,
+                    'content': content
+                })
 
-            self.ref_text.setText("\n".join(output))
+            # order順にソート
+            modules_data.sort(key=lambda x: x['order'])
+
+            for mod in modules_data:
+                # 親ノード（モジュール名）
+                mod_item = QTreeWidgetItem(self.ref_tree)
+                mod_item.setText(0, f"📁 {mod['name']}")
+                mod_item.setText(1, f"表示順: {mod['order']}")
+                mod_item.setBackground(0, QColor("#e2e8f0"))
+                mod_item.setBackground(1, QColor("#e2e8f0"))
+                mod_item.setFont(0, QFont("Segoe UI", 10, QFont.Bold))
+                
+                # createButton("ラベル", () => api.socket.emit('種類', { データ }))
+                pattern = r'createButton\(\s*["\'](.*?)["\']\s*,\s*\(\)\s*=>\s*api\.socket\.emit\(\s*["\'](.*?)["\']\s*,\s*(.*?)\)\s*,'
+                for match in re.finditer(pattern, mod['content'], re.DOTALL):
+                    label = match.group(1)
+                    display_label = label if '<svg' not in label else "[ICON]"
+                    emit_type = match.group(2)
+                    raw_data = match.group(3).strip()
+                    
+                    params = []
+                    kv_pairs = re.findall(r'(\w+)\s*:\s*(["\'].*?["\']|\d+|true|false)', raw_data)
+                    
+                    action_val = ""
+                    for k, v in kv_pairs:
+                        v = v.strip("'").strip('"')
+                        if k in ["action", "key"]: action_val = v
+                        elif k not in ["type", "_type"]: params.append(f"{k}: {v}")
+
+                    param_str = f" ({', '.join(params)})" if params else ""
+
+                    if emit_type == "smart_key":
+                        # smart_key 自体のノード
+                        btn_item = QTreeWidgetItem(mod_item)
+                        btn_item.setText(0, f"🔘 {display_label}")
+                        btn_item.setText(1, "スマートキー分岐")
+                        
+                        inner_matches = re.findall(r'["\'](.*?)["\']\s*:\s*\{(.*?)\}', raw_data, re.DOTALL)
+                        for app, config in inner_matches:
+                            c_kv = re.findall(r'(\w+)\s*:\s*(["\'].*?["\']|\d+|true|false)', config)
+                            c_act = ""
+                            c_params = []
+                            for ck, cv in c_kv:
+                                cv = cv.strip("'").strip('"')
+                                if ck in ["action", "key"]: c_act = cv
+                                elif ck not in ["type", "_type"]: c_params.append(f"{ck}: {cv}")
+                            
+                            c_param_str = f" [{', '.join(c_params)}]" if c_params else ""
+                            
+                            # 分岐先の子ノード
+                            sub_item = QTreeWidgetItem(btn_item)
+                            sub_item.setText(0, f"   ├ {app}")
+                            sub_item.setText(1, f"{c_act}{c_param_str}")
+                            sub_item.setForeground(0, QColor("#4a5568"))
+                            sub_item.setForeground(1, QColor("#4a5568"))
+                    else:
+                        btn_item = QTreeWidgetItem(mod_item)
+                        btn_item.setText(0, f"🔘 {display_label}")
+                        btn_item.setText(1, f"{action_val}{param_str}")
+
+                # デフォルトでモジュールを展開しておく
+                mod_item.setExpanded(True)
+
         except Exception as e:
-            self.ref_text.setText(f"解析エラー: {str(e)}")
+            err_item = QTreeWidgetItem(self.ref_tree)
+            err_item.setText(0, "解析エラー")
+            err_item.setText(1, str(e))
 
         self.btn_toggle.clicked.connect(self.toggle_server)
 

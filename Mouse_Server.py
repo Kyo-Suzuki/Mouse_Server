@@ -137,6 +137,7 @@ class ServerManager(QObject):
 
     def __init__(self):
         super().__init__()
+        self.active_app = ""
         self.app = Flask(__name__, 
                         template_folder=resource_path('templates'), 
                         static_folder=resource_path('static'))
@@ -282,6 +283,32 @@ class ServerManager(QObject):
         @self.socketio.on('relay')
         def handle_relay(data):
             emit('relay', data, broadcast=True)
+
+        @self.socketio.on('smart_key')
+        def handle_smart_key(data):
+            # data は { "app_name": { "type": "key", "key": "..." }, "default": { ... } } 形式
+            try:
+                # 1. 候補を選択 (現在のアプリ名、またはデフォルト)
+                target = data.get(self.active_app)
+                if not target:
+                    target = data.get("default")
+                
+                if not target: return
+
+                # 2. 命令の種類に応じて実行
+                action_type = target.get("_type", "key")
+                if action_type == "key":
+                    key = target.get("key")
+                    if key:
+                        if '+' in key: pyautogui.hotkey(*key.split('+'))
+                        else: pyautogui.press(key)
+                elif action_type == "relay":
+                    # relay の場合は _type 以外のデータを全クライアントに配信
+                    relay_data = target.copy()
+                    if "_type" in relay_data: del relay_data["_type"]
+                    emit('relay', relay_data, broadcast=True)
+            except Exception as e:
+                print(f"Smart Key Error: {e}")
 
         @self.socketio.on('server_exec')
         def handle_server_exec(data):
@@ -510,6 +537,9 @@ class MainWindow(QMainWindow):
             # ログ画面内の個別表示を更新
             if hasattr(self, 'current_app_exe_label'):
                 self.current_app_exe_label.setText(app_name)
+            
+            # サーバー側（ServerManager）にも現在のアプリ名を同期
+            self.server.active_app = app_name
             
             # --- ログ記録の条件チェック ---
             # 1. アプリ名が前回と違う

@@ -20,7 +20,7 @@
             buttons.push(api.createButton("◀ 1F", () => api.socket.emit('key', { key: ',' }), {
                 gridColumn: "1 / span 10", gridRow: "1", bg: "#2c3e50"
             }));
-            
+
             // 中央(再生ボタンの上): 音量系
             buttons.push(api.createButton("Vol -", () => api.socket.emit('relay', { type: 'video_cmd', action: 'vol_down' }), {
                 gridColumn: "11 / span 10", gridRow: "1", bg: "#444"
@@ -66,7 +66,10 @@
             });
 
             // 中央: 再生
-            buttons.push(api.createButton("PLAY / PAUSE", () => api.socket.emit('relay', { type: 'video_cmd', action: 'play_pause' }), {
+            buttons.push(api.createButton("PLAY / PAUSE", () => api.socket.emit('smart_key', {
+                "PotPlayerMini64.exe": { _type: "key", key: "space" },
+                "default": { _type: "relay", type: "video_cmd", action: "play_pause" }
+            }), {
                 gridColumn: "11 / span 30", gridRow: "2 / span 3",
                 bg: "#007aff", fontSize: "18px", fontWeight: "bold", borderRadius: "15px"
             }));

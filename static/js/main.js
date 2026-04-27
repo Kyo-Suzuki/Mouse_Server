@@ -64,6 +64,8 @@ let _videoBaseTime = 0;    // 受信した currentTime（秒）
 let _videoReceivedAt = 0;  // 受信した瞬間の Date.now()
 let _videoPlaybackRate = 1;// 再生速度（例：1.5）
 let simulatedDuration = 0;
+let videoVolumeTimer = null;
+let currentVolumeText = null;
 
 function fmtTime(s) {
     const m = Math.floor(s / 60);
@@ -72,11 +74,19 @@ function fmtTime(s) {
 }
 
 function updateVideoTimeDisplay() {
+    const tl = document.getElementById('trackpad-label');
+    if (!tl) return;
+
+    // 音量表示がアクティブな場合は、時間表示をスキップ
+    if (currentVolumeText !== null) {
+        tl.innerText = currentVolumeText;
+        return;
+    }
+
     // 受信時刻からの実経過時間に再生速度を掛けて現在の推定秒数を計算
     const elapsed = _videoReceivedAt ? ((Date.now() - _videoReceivedAt) / 1000) * _videoPlaybackRate : 0;
     const current = Math.min(_videoBaseTime + elapsed, simulatedDuration);
-    const tl = document.getElementById('trackpad-label');
-    if (tl) tl.innerText = `${fmtTime(current)} / ${fmtTime(simulatedDuration)}`;
+    tl.innerText = `${fmtTime(current)} / ${fmtTime(simulatedDuration)}`;
 }
 
 socket.on('server_status', (data) => {
@@ -117,6 +127,19 @@ socket.on('relay', (data) => {
             const tl = document.getElementById('trackpad-label');
             if (tl) tl.innerText = data.timeStr;
         }
+    }
+
+    // 音量アップデート
+    if (data.type === 'video_volume_update') {
+        currentVolumeText = `音量: ${data.volume}%`;
+        updateVideoTimeDisplay();
+
+        // 1秒後に消去して時間表示に戻す
+        clearTimeout(videoVolumeTimer);
+        videoVolumeTimer = setTimeout(() => {
+            currentVolumeText = null;
+            updateVideoTimeDisplay();
+        }, 1000);
     }
 });
 

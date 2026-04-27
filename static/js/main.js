@@ -64,8 +64,8 @@ let _videoBaseTime = 0;    // 受信した currentTime（秒）
 let _videoReceivedAt = 0;  // 受信した瞬間の Date.now()
 let _videoPlaybackRate = 1;// 再生速度（例：1.5）
 let simulatedDuration = 0;
-let videoVolumeTimer = null;
-let currentVolumeText = null;
+let videoOverlayTimer = null;
+let currentOverlayText = null;
 
 function fmtTime(s) {
     const m = Math.floor(s / 60);
@@ -77,9 +77,9 @@ function updateVideoTimeDisplay() {
     const tl = document.getElementById('trackpad-label');
     if (!tl) return;
 
-    // 音量表示がアクティブな場合は、時間表示をスキップ
-    if (currentVolumeText !== null) {
-        tl.innerText = currentVolumeText;
+    // オーバーレイ表示（音量・速度）がアクティブな場合は、時間表示をスキップ
+    if (currentOverlayText !== null) {
+        tl.innerText = currentOverlayText;
         return;
     }
 
@@ -114,7 +114,16 @@ socket.on('relay', (data) => {
         if (typeof data.currentTime === 'number' && typeof data.duration === 'number') {
             _videoBaseTime = data.currentTime;
             _videoReceivedAt = data.isPlaying ? Date.now() : 0; // 停止中は経過時間を加算しない
-            _videoPlaybackRate = data.playbackRate !== undefined ? data.playbackRate : 1;
+            
+            // 速度が変更されたかチェック
+            const newRate = data.playbackRate !== undefined ? data.playbackRate : 1;
+            if (newRate !== _videoPlaybackRate && _videoPlaybackRate !== 0) {
+                // 初回（0の時）以外で速度が変わった場合のみ表示
+                currentOverlayText = `速度: ${newRate}x`;
+                showOverlayTemporarily();
+            }
+            _videoPlaybackRate = newRate;
+
             simulatedDuration = data.duration;
             updateVideoTimeDisplay();
             if (data.isPlaying) {
@@ -131,17 +140,19 @@ socket.on('relay', (data) => {
 
     // 音量アップデート
     if (data.type === 'video_volume_update') {
-        currentVolumeText = `音量: ${data.volume}%`;
-        updateVideoTimeDisplay();
-
-        // 1秒後に消去して時間表示に戻す
-        clearTimeout(videoVolumeTimer);
-        videoVolumeTimer = setTimeout(() => {
-            currentVolumeText = null;
-            updateVideoTimeDisplay();
-        }, 1000);
+        currentOverlayText = `音量: ${data.volume}%`;
+        showOverlayTemporarily();
     }
 });
+
+function showOverlayTemporarily() {
+    updateVideoTimeDisplay();
+    clearTimeout(videoOverlayTimer);
+    videoOverlayTimer = setTimeout(() => {
+        currentOverlayText = null;
+        updateVideoTimeDisplay();
+    }, 1000);
+}
 
 window.currentMonitorMode = null;
 function updateMonitorDisplay(count) {

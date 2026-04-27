@@ -867,10 +867,15 @@ class MainWindow(QMainWindow):
                 html += f'<div class="module-header">● {mod["name"]}</div>'
                 html += f'<table class="button-table" width="100%">'
                 
-                pattern = r'createButton\(\s*["\'](.*?)["\']\s*,\s*\(\)\s*=>\s*api\.socket\.emit\(\s*["\'](.*?)["\']\s*,\s*(.*?)\)\s*,'
+                pattern = r'createButton\(\s*["\'](.*?)["\']\s*,\s*\(\)\s*=>\s*api\.socket\.emit\(\s*["\'](.*?)["\']\s*,\s*(.*?)\)\s*,\s*(.*?)\s*\)'
                 for i, match in enumerate(re.finditer(pattern, mod['content'], re.DOTALL)):
                     label = match.group(1)
+                    options_raw = match.group(4)
+                    is_lp_disabled = 'disableLongPress: true' in options_raw or 'disable: true' in options_raw
+                    
                     display_label = label if '<svg' not in label else "[ICON]"
+                    if is_lp_disabled:
+                        display_label = f"<u>{display_label}</u>"
                     emit_type = match.group(2)
                     raw_data = match.group(3).strip()
                     

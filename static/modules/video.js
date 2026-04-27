@@ -78,13 +78,22 @@
             // --- 2〜4段目 メイン操作系 ---
 
             // 左側: 戻る系
-            buttons.push(api.createButton("◀ 1s", () => api.socket.emit('relay', { type: 'video_cmd', action: 'seek_backward', seconds: 1 }), {
+            buttons.push(api.createButton("◀ 1s", () => api.socket.emit('smart_key', {
+                "PotPlayerMini64.exe": { _type: "key", key: "ctrl+left" },
+                "default": { _type: "relay", type: "video_cmd", action: "seek_backward", seconds: 1 }
+            }), {
                 gridColumn: "1 / span 10", gridRow: "2", bg: "#2c3e50"
             }));
-            buttons.push(api.createButton("◀ 10s", () => api.socket.emit('relay', { type: 'video_cmd', action: 'seek_backward', seconds: 10 }), {
+            buttons.push(api.createButton("◀ 5s", () => api.socket.emit('smart_key', {
+                "PotPlayerMini64.exe": { _type: "key", key: "left" },
+                "default": { _type: "relay", type: "video_cmd", action: "seek_backward", seconds: 5 }
+            }), {
                 gridColumn: "1 / span 10", gridRow: "3", bg: "#2c3e50"
             }));
-            buttons.push(api.createButton("◀ 30s", () => api.socket.emit('relay', { type: 'video_cmd', action: 'seek_backward', seconds: 30 }), {
+            buttons.push(api.createButton("◀ 30s", () => api.socket.emit('smart_key', {
+                "PotPlayerMini64.exe": { _type: "key", key: "ctrl+alt+left" },
+                "default": { _type: "relay", type: "video_cmd", action: "seek_backward", seconds: 30 }
+            }), {
                 gridColumn: "1 / span 10", gridRow: "4", bg: "#2c3e50"
             }));
 
@@ -99,13 +108,22 @@
             }));
 
             // 右側: 進む系
-            buttons.push(api.createButton("1s ▶", () => api.socket.emit('relay', { type: 'video_cmd', action: 'seek_forward', seconds: 1 }), {
+            buttons.push(api.createButton("1s ▶", () => api.socket.emit('smart_key', {
+                "PotPlayerMini64.exe": { _type: "key", key: "ctrl+right" },
+                "default": { _type: "relay", type: "video_cmd", action: "seek_forward", seconds: 1 }
+            }), {
                 gridColumn: "41 / span 10", gridRow: "2", bg: "#2c3e50"
             }));
-            buttons.push(api.createButton("10s ▶", () => api.socket.emit('relay', { type: 'video_cmd', action: 'seek_forward', seconds: 10 }), {
+            buttons.push(api.createButton("5s ▶", () => api.socket.emit('smart_key', {
+                "PotPlayerMini64.exe": { _type: "key", key: "right" },
+                "default": { _type: "relay", type: "video_cmd", action: "seek_forward", seconds: 5 }
+            }), {
                 gridColumn: "41 / span 10", gridRow: "3", bg: "#2c3e50"
             }));
-            buttons.push(api.createButton("30s ▶", () => api.socket.emit('relay', { type: 'video_cmd', action: 'seek_forward', seconds: 30 }), {
+            buttons.push(api.createButton("30s ▶", () => api.socket.emit('smart_key', {
+                "PotPlayerMini64.exe": { _type: "key", key: "ctrl+alt+right" },
+                "default": { _type: "relay", type: "video_cmd", action: "seek_forward", seconds: 30 }
+            }), {
                 gridColumn: "41 / span 10", gridRow: "4", bg: "#2c3e50"
             }));
 

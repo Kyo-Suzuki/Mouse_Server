@@ -26,7 +26,7 @@ from flask_socketio import SocketIO, emit
 from PySide6.QtWidgets import (QApplication, QMainWindow, QTextEdit, QVBoxLayout, 
                              QWidget, QLabel, QSystemTrayIcon, QMenu, QHBoxLayout,
                              QPushButton, QLineEdit, QFrame, QScrollArea, QSizePolicy,
-                             QTabWidget)
+                             QTabWidget, QCheckBox)
 from PySide6.QtCore import Qt, Signal, QObject, Slot, QTimer
 from PySide6.QtGui import QIcon, QAction, QPixmap, QColor, QFont, QClipboard, QIntValidator, QTextCursor
 
@@ -513,10 +513,9 @@ class MainWindow(QMainWindow):
             
             # --- ログ記録の条件チェック ---
             # 1. アプリ名が前回と違う
-            # 2. 現在「アプリ監視」タブが選択されている (index 1 と仮定。setup_uiで確認)
-            # 3. ウィンドウが表示されている
+            # 2. 「ログを記録する」チェックボックスがON
             if app_name != self.last_app:
-                if self.tabs.currentWidget() == self.tab_app_monitor and self.isVisible():
+                if hasattr(self, 'app_log_checkbox') and self.app_log_checkbox.isChecked():
                     timestamp = time.strftime("%H:%M:%S")
                     msg = f"[{timestamp}] {app_name}"
                     # 先頭に挿入
@@ -665,7 +664,12 @@ class MainWindow(QMainWindow):
         app_title = QLabel("アクティブアプリ")
         app_title.setStyleSheet("font-size: 20px; font-weight: 800; color: #1a202c;")
         app_header.addWidget(app_title)
+        
+        self.app_log_checkbox = QCheckBox("ログを記録する")
+        self.app_log_checkbox.setStyleSheet("font-weight: bold; color: #4a5568;")
         app_header.addStretch()
+        app_header.addWidget(self.app_log_checkbox)
+        
         app_monitor_layout.addLayout(app_header)
 
         # 現在のアクティブexeを表示するカード

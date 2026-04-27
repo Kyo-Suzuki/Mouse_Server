@@ -51,7 +51,8 @@ socket.on('disconnect', () => {
 
 let isVideoRelayConnected = false;
 let videoTimeInterval = null;
-let simulatedTime = 0;
+let _videoBaseTime = 0;    // 受信した currentTime（秒）
+let _videoReceivedAt = 0;  // 受信した瞬間の Date.now()
 let simulatedDuration = 0;
 
 function fmtTime(s) {
@@ -61,8 +62,11 @@ function fmtTime(s) {
 }
 
 function updateVideoTimeDisplay() {
+    // 受信時刻からの実経過時間を加算して現在の推定秒数を計算
+    const elapsed = _videoReceivedAt ? (Date.now() - _videoReceivedAt) / 1000 : 0;
+    const current = Math.min(_videoBaseTime + elapsed, simulatedDuration);
     const tl = document.getElementById('trackpad-label');
-    if (tl) tl.innerText = `${fmtTime(simulatedTime)} / ${fmtTime(simulatedDuration)}`;
+    if (tl) tl.innerText = `${fmtTime(current)} / ${fmtTime(simulatedDuration)}`;
 }
 
 socket.on('server_status', (data) => {
@@ -88,15 +92,13 @@ socket.on('relay', (data) => {
 
         // 新フォーマット: currentTime/duration/isPlaying（生データ）
         if (typeof data.currentTime === 'number' && typeof data.duration === 'number') {
-            simulatedTime = data.currentTime;
+            _videoBaseTime = data.currentTime;
+            _videoReceivedAt = data.isPlaying ? Date.now() : 0; // 停止中は経過時間を加算しない
             simulatedDuration = data.duration;
             updateVideoTimeDisplay();
             if (data.isPlaying) {
-                videoTimeInterval = setInterval(() => {
-                    simulatedTime += 1;
-                    if (simulatedTime > simulatedDuration) simulatedTime = simulatedDuration;
-                    updateVideoTimeDisplay();
-                }, 1000);
+                // 100msごとに再計算（秒が切り替わる瞬間をより正確に捉える）
+                videoTimeInterval = setInterval(updateVideoTimeDisplay, 100);
             }
         }
         // 旧フォーマット: timeStr（文字列）→ 自動カウントアップなしで直接表示

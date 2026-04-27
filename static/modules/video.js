@@ -77,7 +77,8 @@
                 "default": { _type: "relay", type: "video_cmd", action: "play_pause" }
             }), {
                 gridColumn: "11 / span 30", gridRow: "2 / span 3",
-                bg: "#007aff", fontSize: "18px", fontWeight: "bold", borderRadius: "15px"
+                bg: "#007aff", fontSize: "18px", fontWeight: "bold", borderRadius: "15px",
+                disableLongPress: true
             }));
 
             // 右側: 進む系

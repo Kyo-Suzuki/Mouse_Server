@@ -1,384 +1,736 @@
-# Mouse Server
+# Mouse Server 取扱説明書
 
-Mouse Server は、Windows PC を HTTPS + Socket.IO で待ち受けさせ、スマホからマウス・キーボード・動画操作を行うためのローカル LAN 向けリモート操作ツールです。  
-構成は大きく 4 層です。
+本書は、Mouse Server の取扱説明書である。  
 
-1. `Mouse_Server.py`
-   Windows 側の本体。PySide6 GUI、Flask、Socket.IO、Windows API 操作をまとめて担当します。
-2. `templates/` + `static/`
-   スマホから開く PWA 画面です。トラックパッド、モジュールボタン、テキスト入力を提供します。
-3. `modules/*.js`
-   下部の操作パネルを構成する外部モジュールです。ボタン配置と押下時の送信イベントを定義します。
-4. `tampermonkey/video_remote_bridge.user.js`
-   PC 側ブラウザ上の動画サイトと Socket.IO を橋渡しする relay スクリプトです。
+---
 
-## 何ができるか
+## 目次
 
-- スマホをトラックパッドとして使う
-- 左クリック、ダブルクリック、右クリック、ドラッグ、スクロールを送る
-- テキスト入力を PC に貼り付ける
-- 単体キーやショートカットキーを送る
-- モジュール UI からブラウザ操作、F キー、動画操作を行う
-- Tampermonkey relay 経由で YouTube / bilibili / Lemino の動画操作と状態同期を行う
-- Windows の `DisplaySwitch.exe` を使ってモニター構成を切り替える
+1. [システム概要](#1-システム概要)
+2. [日常運用の使い方](#2-日常運用の使い方)
+3. [画面と機能の説明](#3-画面と機能の説明)
+4. [システム構成と主要ファイル](#4-システム構成と主要ファイル)
+5. [通信仕様](#5-通信仕様)
+6. [modules 拡張手順](#6-modules-拡張手順)
+7. [Tampermonkey relay 拡張手順](#7-tampermonkey-relay-拡張手順)
+8. [Server 側機能追加手順](#8-server-側機能追加手順)
+9. [証明書運用手順](#9-証明書運用手順)
+10. [設定ファイルとバージョン管理](#10-設定ファイルとバージョン管理)
+11. [ビルドと配布](#11-ビルドと配布)
+12. [変更内容ごとの編集箇所早見表](#12-変更内容ごとの編集箇所早見表)
+13. [確認手順](#13-確認手順)
+14. [保守上の注意](#14-保守上の注意)
 
-## 動作前提
+---
 
-- OS は Windows 前提です
-- HTTPS 用に `cert.pem` / `key.pem` が必要です
-- スマホと PC は同じ LAN にいる前提です
-- relay 機能を使う場合は、PC 側ブラウザに Tampermonkey が必要です
+## 1. システム概要
 
-Windows 前提になっている理由は以下です。
+### 1.1 何をするシステムか
 
-- `ctypes.windll` でマウスイベントを送っている
-- `WMI` でモニター台数を監視している
-- `DisplaySwitch.exe` を呼んでいる
-- PowerShell で Windows Firewall の登録を行っている
+Mouse Server は、Windows PC 上で HTTPS + Socket.IO サーバーを起動し、スマートフォンやタブレットを次の用途で使うためのローカル LAN 向け操作システムである。
 
-## 全体構成
+- トラックパッド
+- キーボード入力
+- 汎用ショートカットパネル
+- 動画再生用リモコン
+- モニター切替リモコン
+
+### 1.2 基本構造
 
 ```text
-Phone / Tablet
-  └─ PWA UI
-      ├─ trackpad 操作
-      ├─ text input
-      └─ modules/*.js のボタン
+Smartphone / Tablet
+  └─ PWA 画面
+      ├─ トラックパッド
+      ├─ テキスト入力
+      ├─ modules ボタン
+      └─ モニター切替ボタン
              │
              ▼
-      HTTPS / WSS
+        HTTPS / WSS
              │
              ▼
-Windows PC: Mouse_Server.py
-  ├─ Flask routes
-  ├─ Socket.IO events
-  ├─ PySide6 GUI / tray
-  ├─ pyautogui / pyperclip
-  ├─ ctypes mouse_event / SendInput
-  └─ WMI monitor watcher
+Windows PC
+  └─ Mouse_Server.py
+      ├─ Flask
+      ├─ Flask-SocketIO
+      ├─ PySide6 GUI
+      ├─ Windows API 操作
+      ├─ WMI モニター監視
+      └─ 外部 modules 読み込み
              ▲
              │
-   Tampermonkey relay
-      └─ 動画サイト上の <video> と接続
+Tampermonkey relay
+  └─ ブラウザ上のサイト機能を中継
 ```
 
-## 主要ファイル一覧
+### 1.3 拡張の基本方針
+
+本システムは、将来の変更を次の 3 箇所に分離する方針で構成している。
+
+1. `modules/*.js`
+   ボタンパネルを増やす、並べ替える、送信内容を変更する
+2. `tampermonkey/video_remote_bridge.user.js`
+   ブラウザ上の relay 対応サイトや relay コマンドを増やす
+3. `Mouse_Server.py`
+   Windows 側の新機能、新しいイベント、新しい API を増やす
+
+このため、説明の重点は「現状の個別ボタン一覧」ではなく「将来どこに何を書けばよいか」に置く。
+
+---
+
+## 2. 日常運用の使い方
+
+### 2.1 起動方法
+
+1. `MouseServer.exe` を起動する  
+   または開発時は次を実行する
+
+```powershell
+py -3 Mouse_Server.py
+```
+
+2. 起動後、サーバーは自動で開始される
+3. GUI の Dashboard に URL が表示される
+4. スマートフォンでその URL を開く
+
+### 2.2 起動後の常駐動作
+
+- 本アプリは起動後、システムトレイに常駐する
+- ウィンドウ右上の閉じる操作は、通常の終了ではなく非表示動作として扱われる
+- 完全終了したい場合は、Dashboard の終了ボタンまたはトレイメニューの終了を使う
+
+### 2.3 ダッシュボードを再表示する方法
+
+1. Windows の通知領域にある本アプリのトレイアイコンを探す
+2. アイコンを左クリックする
+3. 非表示中ならダッシュボードが再表示される
+4. 右クリックするとメニューから表示と終了を選べる
+
+### 2.4 スマートフォンからの基本操作
+
+- 上半分: トラックパッド
+- 下部モジュール領域: 任意ボタン群
+- 最下部入力欄: 文字入力
+- 上部ボタン: モニター切替
+
+### 2.5 初回利用時の確認項目
+
+1. PC とスマートフォンが同じ LAN に接続されていること
+2. `https://<PC名>.local:<port>` で開けること
+3. 証明書エラーが出ないこと
+4. PWA が開き、緑の接続状態になること
+5. トラックパッドでマウスが動くこと
+
+---
+
+## 3. 画面と機能の説明
+
+### 3.1 Dashboard タブ
+
+Dashboard は日常運用の中心画面である。
+
+#### 主な表示項目
+
+- ポート番号入力欄
+- サーバー起動状態
+- 接続 URL
+- URL コピーボタン
+- 接続クライアント数
+- モニター数
+- 接続中クライアント一覧
+- アプリ終了ボタン
+
+#### 主な用途
+
+- サーバーの待受ポート確認
+- 現在の接続 URL 確認
+- スマートフォンへ渡す URL のコピー
+- 今つながっている controller / relay の確認
+- 完全終了
+
+### 3.2 Log タブ
+
+Log タブは運用ログを確認する画面である。
+
+#### 表示される主な内容
+
+- サーバー起動
+- クライアント接続
+- クライアント切断
+- モニター数変更
+- URL コピー
+
+#### 用途
+
+- つながらない原因の切り分け
+- relay が接続しているかの確認
+- サーバー起動有無の確認
+
+### 3.3 App タブ
+
+App タブは、現在前面にあるアプリ名と、アプリ切替ログを確認する画面である。
+
+#### 用途
+
+- `smart_key` で参照する EXE 名の確認
+- アクティブアプリ分岐設定の確認
+- どの EXE 名で判定すべきかの調査
+
+### 3.4 Key Assign タブ
+
+Key Assign タブは、`modules/*.js` を解析して、ボタンと送信内容を一覧表示する画面である。
+
+#### 用途
+
+- モジュール追加後の確認
+- 送信内容の目視確認
+- 将来の保守時に「このボタンが何を送るか」を把握する
+
+### 3.5 PWA 操作仕様
+
+#### トラックパッド
+
+- 1 本指移動: マウス移動
+- 1 回タップ: 左クリック
+- 2 回タップ: ダブルクリック
+- 長押しして離す: 右クリック
+- 長押しして動かす: ドラッグ
+- 右下スクロールゾーン上下: スクロール
+
+#### テキスト入力欄
+
+- 文字を入れて Enter: 文字列貼り付け
+- 空欄で Enter: `Enter`
+- 空欄で Backspace: `Backspace`
+- 空欄で Backspace を高速 3 回: `Ctrl+A` + `Backspace`
+
+#### モニター切替ボタン
+
+- `PCモード`
+  - モニター台数に応じて `extend` または `internal`
+- `テレビモード`
+  - `DisplaySwitch.exe /external`
+
+---
+
+## 4. システム構成と主要ファイル
+
+### 4.1 主要ファイル
 
 | パス | 役割 |
 | --- | --- |
-| `Mouse_Server.py` | サーバー本体、GUI、Socket.IO、Windows 制御 |
+| `Mouse_Server.py` | サーバー本体、GUI、本体ロジック、Windows 操作 |
 | `build.py` | PyInstaller ビルド実行スクリプト |
-| `MouseServer.spec` | PyInstaller の spec。現状の配布再現は `build.py` が基準 |
-| `config.json` | ポート番号とファイアウォール登録フラグ |
-| `version.json` | アプリバージョンと EXE メタデータの元 |
+| `MouseServer.spec` | PyInstaller 設定ファイル |
+| `config.json` | ポート設定、初回 Firewall 登録フラグ |
+| `version.json` | バージョン文字列、EXE メタ情報 |
 | `cert.pem` / `key.pem` | HTTPS 用証明書と秘密鍵 |
-| `templates/index.html` | スマホ UI 本体 |
-| `templates/sw.js` | PWA 用 Service Worker |
-| `static/js/main.js` | トラックパッド、テキスト入力、状態表示 |
-| `static/js/modules-engine.js` | モジュール読み込みと長押しリピート制御 |
-| `modules/utility.js` | 汎用操作モジュール |
-| `modules/video.js` | 動画操作モジュール |
-| `modules/f_keys.js` | F キーと矢印キー群 |
-| `tampermonkey/video_remote_bridge.user.js` | 動画サイト relay 本体 |
-| `tampermonkey/relay_debug_test.user.js` | relay デバッグ用 |
-| `mkcert/mkcert.exe` | 開発用証明書生成ツール |
+| `templates/index.html` | PWA 画面本体 |
+| `templates/sw.js` | Service Worker |
+| `static/js/main.js` | トラックパッド、入力欄、接続表示、relay 表示 |
+| `static/js/modules-engine.js` | modules 読み込みとボタン制御エンジン |
+| `modules/*.js` | 外部モジュール定義 |
+| `tampermonkey/video_remote_bridge.user.js` | relay 本体 |
+| `mkcert/mkcert.exe` | 証明書生成ツール |
 
-## 起動時の流れ
+### 4.2 フォルダ構成
 
-### 1. アプリ起動
+```text
+Mouse_Server/
+├─ Mouse_Server.py
+├─ build.py
+├─ MouseServer.spec
+├─ version.json
+├─ config.json
+├─ cert.pem
+├─ key.pem
+├─ modules/
+├─ static/
+│  ├─ icon.png
+│  ├─ manifest.json
+│  └─ js/
+├─ templates/
+├─ tampermonkey/
+├─ mkcert/
+├─ build/
+└─ dist/
+   └─ Mouse_Server/
+```
 
-- `Mouse_Server.py` 起動直後に DPI 関連の設定を行います
-- `config.json` を読み込みます
-- `config.json` がなければデフォルト値で新規作成します
-  - `port: 5000`
-  - `firewall_registered: false`
+### 4.3 起動時の基本動作
 
-### 2. GUI 初期化
+1. `config.json` 読み込み
+2. GUI 初期化
+3. モニター監視スレッド起動
+4. サーバー自動起動
+5. `https://<hostname>.local:<port>` で待受開始
+6. PWA アクセス受付
 
-PySide6 で GUI を作ります。主なタブは以下です。
+---
 
-- Dashboard
-  - ポート設定
-  - サーバー URL 表示とコピー
-  - クライアント数
-  - モニター数
-  - 接続クライアント一覧
-- Log
-  - サーバーログ表示
-- App
-  - 現在前面にある EXE 名表示
-  - アプリ切替ログ表示
-- Key Assign
-  - `modules/*.js` を解析して、各ボタンが何を送るかを自動表示
+## 5. 通信仕様
 
-### 3. Firewall 登録
-
-- `config.json` の `firewall_registered` が `false` のときだけ登録を試みます
-- ただし `register_self_to_firewall()` は frozen EXE のときしか動きません
-- つまり、`py -3 Mouse_Server.py` のようなソース実行では自動登録されません
-
-### 4. モニター監視開始
-
-- WMI の `WmiMonitorDescriptorMethods()` を使ってモニター台数を数えます
-- イベント監視に失敗した場合は 5 秒ポーリングにフォールバックします
-- モニター監視は「ウィンドウ表示中」または「クライアント接続中」のときに重点的に動く設計です
-
-### 5. サーバー自動起動
-
-- `QTimer.singleShot(100, self.toggle_server)` により、起動後ほぼ自動でサーバーを立ち上げます
-- GUI を開いただけではなく、アプリ起動と同時に待受開始される前提です
-
-## サーバー仕様
-
-### Flask Routes
+### 5.1 Flask Routes
 
 | Route | 内容 |
 | --- | --- |
-| `/` | スマホ UI を返す |
-| `/api/status` | クライアント数、モニター数、バージョンを返す |
-| `/api/modules` | `modules/*.js` の一覧を返す |
-| `/sw.js` | Service Worker を返す |
-| `/manifest.json` | PWA Manifest を返す |
-| `/static/modules/<path>` | 外部モジュール JS を返す |
-| `/static/<path>` | そのほか静的ファイルを返す |
+| `/` | PWA 本体 |
+| `/api/status` | クライアント数、モニター数、バージョン |
+| `/api/modules` | `modules` フォルダ内 `.js` 一覧 |
+| `/sw.js` | Service Worker |
+| `/manifest.json` | Manifest |
+| `/static/modules/<path>` | 外部モジュール配信 |
+| `/static/<path>` | 静的ファイル配信 |
 
-### Socket.IO Events
+### 5.2 Socket.IO Events
 
 #### クライアント -> サーバー
 
-| Event | 送信元 | 内容 |
-| --- | --- | --- |
-| `move` | PWA | 相対マウス移動 |
-| `mouse_down` | PWA | ドラッグ開始 |
-| `mouse_up` | PWA | ドラッグ終了 |
-| `click` | PWA | クリック / ダブルクリック / 右クリック |
-| `scroll` | PWA | 縦スクロール |
-| `text` | PWA | 文字列貼り付け |
-| `key` | PWA / relay | 単体キーまたはショートカット |
-| `relay` | relay | relay データ中継 |
-| `smart_key` | PWA | アクティブアプリに応じたキーまたは relay コマンド |
-| `server_exec` | PWA / relay | `display_switch` またはサーバー側キー実行 |
+| Event | 用途 |
+| --- | --- |
+| `move` | 相対マウス移動 |
+| `mouse_down` | マウスボタン押下 |
+| `mouse_up` | マウスボタン離し |
+| `click` | クリック、ダブルクリック |
+| `scroll` | ホイール操作 |
+| `text` | 文字列貼り付け |
+| `key` | 単体キーまたはショートカット |
+| `smart_key` | アクティブアプリ別分岐付き送信 |
+| `relay` | relay broadcast 用データ送信 |
+| `server_exec` | サーバー側命令実行 |
 
 #### サーバー -> クライアント
 
-| Event | 宛先 | 内容 |
-| --- | --- | --- |
-| `server_status` | PWA / relay | モニター数、接続数、バージョン、video relay 接続有無 |
-| `relay` | 全体 broadcast | relay コマンドや動画状態同期 |
-| `request_video_status` | relay | PWA 接続時に動画の現在状態を要求 |
-
-## PWA 画面の操作方法
-
-### トラックパッド
-
-- 1 本指移動: マウスカーソル移動
-- 1 回タップ: 左クリック
-- 素早い 2 回タップ: ダブルクリック
-- 長押しして離す: 右クリック
-- 長押ししたまま移動: ドラッグ
-- 右下のスクロールゾーンで上下: スクロール
-- 2 本指目を右下ゾーンに置いて上下: 補助スクロール
-
-内部調整値は `templates/index.html` の `CONFIG` にあります。
-
-| 項目 | 値 |
+| Event | 用途 |
 | --- | --- |
-| `mouseBase` | `1.0` |
-| `mouseAccel` | `0.12` |
-| `mouseMax` | `3.5` |
-| `scrollBase` | `1.0` |
-| `scrollAccel` | `0.1` |
-| `scrollMax` | `5.0` |
-| `inertiaFriction` | `0.94` |
-| `inertiaThreshold` | `0.5` |
-| `visualScrollScale` | `0.6` |
-| `rightClickThreshold` | `500ms` |
+| `server_status` | サーバー状態通知 |
+| `relay` | relay broadcast |
+| `request_video_status` | relay へ状態再送要求 |
 
-サーバー側ではスクロール値を `SCROLL_CLAMP_MAX = 60` でクランプし、さらに `SCROLL_MULTIPLIER = 3` を掛けています。
+---
 
-### テキスト入力欄
+## 6. modules 拡張手順
 
-- 文字列を入れて Enter: その文字列をクリップボード経由で PC に貼り付け
-- 空欄で Enter: `Enter` キー送信
-- 空欄で Backspace: `Backspace` キー送信
-- 空欄で Backspace を高速 3 回: `Ctrl+A` -> `Backspace` を送って一括削除
+### 6.1 役割
 
-貼り付けは `pyperclip.copy()` の後に `pyautogui.hotkey('ctrl', 'v')` で行っています。
+`modules/*.js` は、PWA 下部のボタンパネルを外部差し替え可能にするための仕組みである。  
+EXE 本体に埋め込まず外に出しているため、機能追加時はここを優先して編集する。
 
-### 上部の 2 ボタン
+### 6.2 配置ルール
 
-PWA 上部にはモニター切替用ボタンがあります。
+- 配置先: `modules/`
+- 拡張子: `.js`
+- `/api/modules` で自動列挙される
+- PWA 接続時に `/static/modules/<file>` として読み込まれる
+- 表示順は `order` が小さいほど前
 
-- `PCモード`
-  - モニター数が 3 台なら `DisplaySwitch.exe /extend`
-  - モニター数が 2 台なら `DisplaySwitch.exe /internal`
-- `テレビモード`
-  - 常に `DisplaySwitch.exe /external`
+### 6.3 最小構成
 
-モニター数が 2 台または 3 台以外のときはボタンが無効化されます。
+```javascript
+(function () {
+    if (!window.MODULE_REGISTRY) window.MODULE_REGISTRY = [];
 
-## モジュール仕様
+    window.MODULE_REGISTRY.push({
+        name: "sample",
+        order: 50,
+        height: "220px",
+        style: {
+            display: "grid",
+            gridTemplateColumns: "repeat(60, 1fr)",
+            gridTemplateRows: "repeat(4, 45px)",
+            gap: "5px",
+            padding: "10px"
+        },
+        render: (api) => {
+            const buttons = [];
 
-モジュールは `modules/*.js` にあり、`/api/modules` で一覧取得されます。  
-表示順は `order` で決まります。
+            buttons.push(api.createButton("F5", () => api.socket.emit('key', {
+                key: 'f5'
+            }), {
+                gridColumn: "1 / span 10",
+                gridRow: "1",
+                bg: "#333"
+            }));
 
-- `utility.js`: `order = 1`
-- `video.js`: `order = 2`
-- `f_keys.js`: `order = 10`
+            return buttons;
+        }
+    });
+})();
+```
 
-`modules-engine.js` の既定動作として、モジュールボタンは長押し 400ms 後から 30ms 間隔でリピートします。  
-ただし `disableLongPress: true` のボタンは単発送信です。
+### 6.4 モジュール定義で使う項目
 
-### utility.js
-
-| ボタン | 送信内容 | 長押しリピート |
-| --- | --- | --- |
-| `ESC` | `key: esc` | なし |
-| `Win+Tab` | `key: win+tab` | あり |
-| `Tab` | `key: tab` | あり |
-| `Win` | `key: win` | なし |
-| `◀ 戻る` | `key: alt+left` | あり |
-| `進む ▶` | `key: alt+right` | あり |
-| `開く` | `key: ctrl+t` | なし |
-| `閉じる` | `key: ctrl+w` | なし |
-| `SPACE` | `key: space` | あり |
-| `復元` | `key: ctrl+shift+t` | なし |
-| `更新` | `key: f5` | あり |
-| `BS` | `key: backspace` | あり |
-| `Del` | `key: delete` | あり |
-| `ENTER` | `key: enter` | なし |
-
-### video.js
-
-`video.js` は `smart_key` を使います。  
-前面アプリが `PotPlayerMini64.exe` のときはローカルキー入力、そうでないときは relay コマンドを優先する構造です。
-
-| ボタン | PotPlayer 前面時 | relay 側 | 長押しリピート |
-| --- | --- | --- | --- |
-| `◀ 1F` | `,` | `frame_backward` | あり |
-| `Vol -` | `Down` | `vol_down` | あり |
-| `消音` | `m` | `mute` | あり |
-| `Vol +` | `Up` | `vol_up` | あり |
-| `1F ▶` | `.` | `frame_forward` | あり |
-| `✖` | `Alt+F4` | `Ctrl+W` | なし |
-| `➕` | `F3` | `Ctrl+T` | なし |
-| `全画面` | `Enter` | `fullscreen` | なし |
-| `◀ 1s` | `Ctrl+Left` | `seek_backward 1` | あり |
-| `◀ 5s` | `Left` | `seek_backward 5` | あり |
-| `◀ 30s` | `Ctrl+Alt+Left` | `seek_backward 30` | あり |
-| `PLAY / PAUSE` | `Space` | `play_pause` | なし |
-| `1s ▶` | `Ctrl+Right` | `seek_forward 1` | あり |
-| `5s ▶` | `Right` | `seek_forward 5` | あり |
-| `30s ▶` | `Ctrl+Alt+Right` | `seek_forward 30` | あり |
-
-### f_keys.js
-
-| ボタン | 送信内容 |
+| 項目 | 内容 |
 | --- | --- |
-| `F1` - `F12` | 各 Function Key |
-| `Home` | `key: home` |
-| `End` | `key: end` |
-| `←` | `key: left` |
-| `↑` | `key: up` |
-| `↓` | `key: down` |
-| `→` | `key: right` |
-| `PgUp` | `key: pageup` |
-| `PgDn` | `key: pagedown` |
+| `name` | モジュール名 |
+| `order` | 表示順 |
+| `height` | 表示高さ |
+| `style` | モジュール全体 CSS |
+| `render(api)` | ボタン生成処理 |
 
-## relay の仕組み
+### 6.5 `api.createButton()` の書式
 
-### 対応サイト
+```javascript
+api.createButton("表示名", () => api.socket.emit('key', {
+    key: 'enter'
+}), {
+    gridColumn: "1 / span 10",
+    gridRow: "1",
+    bg: "#2c3e50",
+    disableLongPress: true
+});
+```
 
-`tampermonkey/video_remote_bridge.user.js` が対応しているのは以下です。
+### 6.6 `createButton` で使う主なオプション
 
-- `youtube.com`
-- `bilibili.com`
-- `lemino.docomo.ne.jp`
-
-### relay の役割
-
-relay は以下を担当します。
-
-- 動画サイト上の `<video>` を見つける
-- Mouse Server に `type=relay&name=video` で接続する
-- サーバーから来た `relay` コマンドを動画操作へ変換する
-- 動画の再生位置、長さ、再生中か、再生速度、音量をサーバーへ返す
-
-### relay 側の重要な固定値
-
-`video_remote_bridge.user.js` には次の固定値があります。
-
-- `MOUSE_SERVER_URL = 'https://YOUR-PC.local:5000'`
-- `@connect      YOUR-PC.local`
-- `FORCE_CONNECTION = true`
-- `GIVE_UP_TIMEOUT = 5000`
-
-ここは環境依存です。以下のケースでは必ず修正が必要です。
-
-- PC 名が変わった
-- ポートを 5000 以外に変えた
-- `.local` ではなく IP アドレスや別名でつなぎたい
-
-### relay の接続条件
-
-- 対象サイトであること
-- 対象ページ条件を満たすこと
-  - YouTube は `/watch`
-  - bilibili は `/video`
-  - Lemino は `crid=` を含む
-- ページに `<video>` が存在すること
-- ページがフォーカス中、またはフルスクリーン中であること
-
-### relay が返す主なデータ
-
-| type | 内容 |
+| オプション | 用途 |
 | --- | --- |
-| `video_time_update` | `currentTime`, `duration`, `isPlaying`, `playbackRate` |
-| `video_volume_update` | `volume` |
-| `video_cmd` | サーバーから relay へ送られる操作命令 |
+| `gridColumn` | 横配置 |
+| `gridRow` | 縦配置 |
+| `bg` | 背景色 |
+| `fontSize` | 文字サイズ |
+| `fontWeight` | 太字 |
+| `borderRadius` | 角丸 |
+| `disableLongPress` | 長押しリピート無効化 |
 
-## GUI と運用上の癖
+### 6.7 ボタンから送る基本コマンド
 
-### システムトレイ
+#### 6.7.1 単体キー
 
-- 閉じる操作では完全終了せず、基本的にウィンドウを隠します
-- 終了するには Dashboard の終了ボタン、またはトレイメニューの終了を使います
+```javascript
+api.socket.emit('key', { key: 'f11' });
+```
 
-### トレイアイコン色
+#### 6.7.2 ショートカット
 
-| 状態 | 色 |
+```javascript
+api.socket.emit('key', { key: 'ctrl+shift+t' });
+```
+
+#### 6.7.3 サーバー命令
+
+```javascript
+api.socket.emit('server_exec', {
+    action: 'display_switch',
+    mode: 'external'
+});
+```
+
+または
+
+```javascript
+api.socket.emit('server_exec', {
+    action: 'key',
+    key: 'f'
+});
+```
+
+#### 6.7.4 relay 命令
+
+```javascript
+api.socket.emit('relay', {
+    type: 'video_cmd',
+    action: 'play_pause'
+});
+```
+
+### 6.8 `smart_key` の記述仕様
+
+`smart_key` は、前面アプリごとに送信内容を切り替えたいときに使う。  
+モジュール追加時にアクティブアプリ別分岐を入れたい場合は、この書式だけを使えばよい。
+
+```javascript
+api.socket.emit('smart_key', {
+    "example.exe": { _type: "key", key: "space" },
+    "default": { _type: "relay", type: "video_cmd", action: "play_pause" }
+});
+```
+
+#### ルール
+
+- キーは EXE 名
+- 前面アプリ名と一致した設定が使われる
+- 一致しなければ `default` が使われる
+- `_type: "key"` のときは `key` を送る
+- `_type: "relay"` のときは relay payload を送る
+
+
+### 6.9 モジュール追加手順
+
+1. `modules/xxx.js` を追加する
+2. `window.MODULE_REGISTRY.push({...})` を書く
+3. `order` を決める
+4. `render(api)` 内に `api.createButton()` を並べる
+5. 必要な `socket.emit()` を書く
+6. サーバーを起動して PWA を再読み込みする
+7. GUI の `Key Assign` タブで送信内容を確認する
+
+### 6.10 モジュール再読み込みとバージョン更新
+
+PWA は Service Worker を持つため、フロント側変更が即時反映されないことがある。  
+特に modules の変更後は、`version.json` の `version` を更新しておくと、PWA 側でバージョン不一致が検出され、Service Worker 更新と再読み込みが走る。
+
+その結果、モジュール一覧とキーボード系ボタン群を含むフロント全体が新バージョンとして再読み込みされる。  
+モジュール変更時は、原則として `version.json` も更新すること。
+
+---
+
+## 7. Tampermonkey relay 拡張手順
+
+### 7.1 役割
+
+`tampermonkey/video_remote_bridge.user.js` は、ブラウザ上のサイト機能と Mouse Server を中継する。  
+現行実装は主に動画操作を対象としているが、構造自体は「サイトごとの条件判定とコマンド中継」の一般形として理解してよい。
+
+### 7.2 Tampermonkey の導入方法
+
+#### Chrome への導入
+
+1. Chrome で Chrome Web Store を開く
+2. `Tampermonkey` 拡張機能をインストールする
+3. Chrome の拡張機能一覧から Tampermonkey を開く
+4. `Create a new script` または `新規スクリプト` を選ぶ
+5. `tampermonkey/video_remote_bridge.user.js` の内容を全文コピーして貼り付ける
+6. 保存する
+
+#### 既存スクリプトを更新する場合
+
+1. Tampermonkey ダッシュボードを開く
+2. 対象スクリプトを開く
+3. リポジトリ内の最新版内容で上書きする
+4. 保存する
+
+### 7.3 relay 側で固定的に見直す項目
+
+- `@match`
+- `@connect`
+- `MOUSE_SERVER_URL`
+
+PC 名、ポート、対象サイトが変わる場合は、ここを修正する。
+
+### 7.4 `CATEGORIES` の意味
+
+`CATEGORIES` は「どの条件で、このサイトカテゴリを有効化するか」を定義する領域である。  
+現行では動画用途が中心だが、概念としては video 固定ではない。
+
+#### 主な要素
+
+| 項目 | 意味 |
 | --- | --- |
-| 接続なし | グレー |
-| controller のみ | 青 |
-| relay のみ | 緑 |
-| controller + relay | オレンジ |
+| `id` | カテゴリ識別子 |
+| `name` | relay 接続時の名前 |
+| `targets` | ホストごとの対象ページ条件 |
+| `condition` | そのカテゴリを有効化してよい最終条件 |
+| `actions.common` | 共通コマンド処理 |
+| `actions.overrides` | サイト固有上書き処理 |
 
-### URL 表示
+### 7.5 `CATEGORIES` の汎用例
 
-GUI 上には `https://<hostname>.local:<port>` 形式の URL が表示されます。  
-実際のコードでもサーバー起動ログはこの形式を前提にしています。
+```javascript
+{
+    id: 'sample_module',
+    name: 'sample',
+    targets: {
+        'www.example.com': () => location.pathname.startsWith('/watch')
+    },
+    condition: () => {
+        return document.querySelector('.player-root') !== null;
+    },
+    actions: {
+        common: {
+            'sample_action': () => {
+                document.querySelector('.sample-button')?.click();
+            }
+        },
+        overrides: {
+            'www.example.com': {
+                'sample_action': () => {
+                    document.querySelector('.sample-button')?.click();
+                }
+            }
+        }
+    }
+}
+```
 
-## HTTPS 証明書
+### 7.6 新しいサイトを追加する手順
 
-### 現在置かれている証明書
+1. Tampermonkey の `@match` に対象 URL を追加する
+2. `@connect` と `MOUSE_SERVER_URL` を現行環境に合わせる
+3. `CATEGORIES` にカテゴリを追加する
+4. `targets` にホストごとの対象ページ条件を書く
+5. `condition` に「このカテゴリを有効化してよいか」の最終条件を書く
+6. `actions.common` または `actions.overrides` にコマンド処理を書く
+7. 必要なら `modules/*.js` 側にボタンを追加する
 
-`cert.pem` を `certutil -dump cert.pem` で確認した結果は以下です。
+### 7.7 `condition` の考え方
 
-- 発行者: `mkcert PC-200405\鈴木恭平@PC-200405`
-- SAN: `YOUR-PC.local`, `localhost`
-- 有効開始: `2026-02-16 00:13`
-- 有効期限: `2028-05-16 00:13`
+`condition` は「そのカテゴリを起動してよいか」を判定する条件である。  
 
-つまり、今の証明書は `YOUR-PC.local` 用として作られており、少なくとも 2028-05-16 までは有効です。
+例:
 
-### 自己署名証明書の再作成方法
+- 動画カテゴリなら `<video>` があるか
+- 独自プレイヤーカテゴリなら `.player-root` があるか
+- スライド操作カテゴリなら `.slide-container` があるか
 
-このリポジトリには `mkcert/mkcert.exe` が同梱されています。  
-再生成するときは、リポジトリのルートで以下を実行します。
+### 7.8 新しい relay コマンドを追加する手順
+
+relay コマンド追加は原則として 2 箇所で行う。
+
+1. `modules/*.js` 側で `socket.emit('relay', ...)` または `smart_key` を追加する
+2. `video_remote_bridge.user.js` 側でその `action` を処理する
+
+#### 例: `subtitle_toggle`
+
+modules 側:
+
+```javascript
+api.socket.emit('relay', {
+    type: 'video_cmd',
+    action: 'subtitle_toggle'
+});
+```
+
+Tampermonkey 側:
+
+```javascript
+common: {
+    'subtitle_toggle': () => {
+        document.querySelector('.subtitle-button')?.click();
+    }
+}
+```
+
+### 7.9 `smart_key` と relay の併用例
+
+ローカルプレイヤーとブラウザ relay を両対応したい場合は `smart_key` を使う。
+
+```javascript
+api.socket.emit('smart_key', {
+    "PotPlayerMini64.exe": { _type: "key", key: "s" },
+    "default": { _type: "relay", type: "video_cmd", action: "subtitle_toggle" }
+});
+```
+
+### 7.10 relay から返す状態データ
+
+#### 再生位置同期
+
+```javascript
+socket.emit('relay', {
+    type: 'video_time_update',
+    currentTime: v.currentTime,
+    duration: v.duration,
+    isPlaying: !v.paused,
+    playbackRate: v.playbackRate
+});
+```
+
+#### 音量同期
+
+```javascript
+socket.emit('relay', {
+    type: 'video_volume_update',
+    volume: Math.round(v.volume * 100)
+});
+```
+
+#### 新しい UI 表示を増やす場合
+
+PWA 側の `socket.on('relay', ...)` に新しい `type` を処理する分岐を追加する。
+
+---
+
+## 8. Server 側機能追加手順
+
+### 8.1 新しい Socket.IO event を追加する
+
+`Mouse_Server.py` の `setup_socket_events()` に追加する。
+
+```python
+@self.socketio.on('my_event')
+def handle_my_event(data):
+    value = data.get('value')
+    # 必要な処理
+```
+
+### 8.2 新しい HTTP API を追加する
+
+`setup_routes()` に追加する。
+
+```python
+@self.app.route('/api/example')
+def example():
+    return jsonify({'ok': True})
+```
+
+### 8.3 PWA 側から呼ぶ例
+
+```javascript
+socket.emit('my_event', { value: 123 });
+```
+
+### 8.4 relay 以外の broadcast を送りたい場合
+
+```python
+self.socketio.emit('event_name', {'x': 1})
+```
+
+### 8.5 `server_exec` に新命令を増やす例
+
+```python
+elif action == 'open_app':
+    subprocess.Popen(['notepad.exe'])
+```
+
+対応する modules 側:
+
+```javascript
+api.socket.emit('server_exec', {
+    action: 'open_app'
+});
+```
+
+---
+
+## 9. 証明書運用手順
+
+### 9.1 基本方針
+
+本システムは HTTPS 前提で動作する。  
+そのため `cert.pem` と `key.pem` は必須である。
+
+サーバー起動時の探索順:
+
+1. EXE と同じ階層
+2. 開発実行時のリソースパス
+
+### 9.2 現在の想定ホスト名
+
+現在の運用前提ホスト名は次の通り。
+
+- `YOUR-PC.local`
+- `localhost`
+
+PC 名が変わる場合や IP 直指定で運用する場合は、証明書を再生成すること。
+
+### 9.3 `cert.pem` と `key.pem` の再生成手順
+
+#### 手順 1: 現在の PC 名を確認する
 
 ```powershell
 hostname
+```
+
+#### 手順 2: mkcert のルート CA を PC にインストールする
+
+```powershell
 .\mkcert\mkcert.exe -install
+```
+
+#### 手順 3: ホスト名用証明書を作る
+
+```powershell
 .\mkcert\mkcert.exe -cert-file cert.pem -key-file key.pem "<PC名>.local" "localhost"
 ```
 
@@ -388,47 +740,150 @@ hostname
 .\mkcert\mkcert.exe -cert-file cert.pem -key-file key.pem "YOUR-PC.local" "localhost"
 ```
 
-### IP 接続も使いたい場合
-
-`.local` 解決が怪しい端末では IP 接続したくなることがあります。  
-その場合、証明書の SAN に IP を含めないとホスト名不一致になります。
+#### 手順 4: IP 運用もする場合は IP も SAN に含める
 
 ```powershell
 .\mkcert\mkcert.exe -cert-file cert.pem -key-file key.pem "YOUR-PC.local" "localhost" "192.168.1.10"
 ```
 
-そのうえで以下もそろえて更新します。
+#### 手順 5: 配布用フォルダにも反映する
 
-- PWA にアクセスする URL
-- `video_remote_bridge.user.js` の `MOUSE_SERVER_URL`
-- `video_remote_bridge.user.js` の `@connect`
+再ビルドしない場合は、配布物側にも手動反映する。
 
-### 有効期限切れや更新時の対処
+1. `dist/Mouse_Server/` を開く
+2. 既存の `cert.pem` を新しい `cert.pem` に置き換える
+3. 既存の `key.pem` を新しい `key.pem` に置き換える
+4. relay を使うなら `tampermonkey/video_remote_bridge.user.js` の URL も見直す
 
-症状:
+### 9.4 証明書更新が必要なタイミング
 
-- ブラウザが HTTPS 警告を出す
-- 以前はつながっていたのに証明書エラーになる
-- PC 名や IP を変えたあとに接続できない
+- 証明書期限切れ
+- PC 名変更
+- `.local` から IP 運用への変更
+- スマートフォン側でホスト名不一致エラーが出る
 
-対処:
+### 9.5 iPhone で mkcert ルート CA を信頼する手順
 
-1. `certutil -dump cert.pem` で期限と SAN を確認する
-2. 必要なら `mkcert.exe` で `cert.pem` / `key.pem` を再生成する
-3. 配布済みの `dist/...` 内にも古い `cert.pem` / `key.pem` がある場合は差し替える
-4. relay を使う場合は `video_remote_bridge.user.js` の URL と `@connect` も合わせて直す
-5. 別端末側で mkcert のルート CA を信頼していないなら、その端末でも信頼設定を行う
+mkcert で作成した `cert.pem` を iPhone が信頼するためには、ホスト証明書ではなく mkcert のルート CA を iPhone 側へ入れて信頼する必要がある。
 
-注意:
+#### 手順 1: PC 上で mkcert の CA 保存場所を調べる
 
-- mkcert の `-install` は PC 自身の信頼設定であり、スマホが自動で信頼するわけではありません
-- スマホ側から HTTPS 警告なしで使いたいなら、その端末でも同じルート CA を信頼させる必要があります
+```powershell
+.\mkcert\mkcert.exe -CAROOT
+```
 
-## ソースからの実行方法
+#### 手順 2: そのフォルダを開く
 
-### 開発環境で確認できたバージョン
+フォルダ内に通常は次のようなファイルがある。
 
-2026-04-28 時点でローカル環境から確認できたバージョンは以下です。
+- `rootCA.pem`
+- `rootCA-key.pem`
+
+このうち iPhone に渡すのは `rootCA.pem` のみであり、`rootCA-key.pem` は絶対に配布しないこと。
+
+#### 手順 3: `rootCA.pem` を iPhone に渡す
+
+方法例:
+
+- AirDrop
+- メール添付
+- Files 共有
+- iCloud Drive
+
+必要なら拡張子を `.cer` に変更して渡してもよい。
+
+例:
+
+- `rootCA.pem`
+- `rootCA.cer`
+
+#### 手順 4: iPhone 側で証明書をインストールする
+
+1. iPhone で受け取った証明書ファイルを開く
+2. `プロファイルがダウンロードされました` の案内が出たら設定アプリを開く
+3. `設定 > 一般 > VPNとデバイス管理` を開く
+4. ダウンロード済みプロファイルを選ぶ
+5. `インストール` を実行する
+
+#### 手順 5: 明示的に信頼を有効にする
+
+インストールだけでは信頼状態にならないため、次を行う。
+
+1. `設定 > 一般 > 情報`
+2. 一番下の `証明書信頼設定` を開く
+3. 追加した mkcert のルート証明書を `オン` にする
+4. 確認ダイアログで承認する
+
+#### 手順 6: iPhone から再接続する
+
+1. Safari で `https://<PC名>.local:<port>` を開く
+2. 証明書エラーが消えていることを確認する
+3. PWA をホーム画面に追加して使う場合はその後に追加する
+
+### 9.6 証明書更新時の付随作業
+
+1. `cert.pem` と `key.pem` を差し替える
+2. `dist/Mouse_Server/` 側の証明書も差し替える
+3. relay を使う場合は `video_remote_bridge.user.js` の `MOUSE_SERVER_URL` と `@connect` を見直す
+4. iPhone 側で古いルート CA を使っていた場合は、必要に応じて再インストールと再信頼設定を行う
+
+---
+
+## 10. 設定ファイルとバージョン管理
+
+### 10.1 `config.json`
+
+```json
+{
+    "port": 5000,
+    "firewall_registered": false
+}
+```
+
+| キー | 意味 |
+| --- | --- |
+| `port` | 待受ポート |
+| `firewall_registered` | 初回 Firewall 登録済みフラグ |
+
+`config.json` は初回起動時に生成される。
+
+### 10.2 `version.json`
+
+`version.json` は次の用途を兼ねる。
+
+- GUI 表示用バージョン
+- `/api/status` のバージョン
+- Service Worker の更新トリガー
+- EXE のバージョンメタ情報
+
+内容例:
+
+```json
+{
+    "version": "0.17.10",
+    "company": "Kyo-Suzuki",
+    "copyright": "Copyright (C) 2026 Kyo-Suzuki",
+    "description": "Mouse Server"
+}
+```
+
+### 10.3 バージョンを上げるべき場面
+
+次の変更時は `version` を上げること。
+
+- PWA 画面の変更
+- `static/js/main.js` の変更
+- `static/js/modules-engine.js` の変更
+- `modules/*.js` の変更
+- relay 表示に関係するクライアント処理変更
+
+これにより、PWA 側がサーバーのバージョン不一致を検出し、Service Worker 更新と再読み込みが走る。
+
+---
+
+## 11. ビルドと配布
+
+### 11.1 開発環境で使う主なパッケージ
 
 | パッケージ | バージョン |
 | --- | --- |
@@ -442,143 +897,34 @@ hostname
 | pywin32 | `311` |
 | PyInstaller | `6.19.0` |
 
-### インストール例
-
-`python` コマンドが通らない環境でも `py -3` は使える前提で書いています。
+### 11.2 依存導入
 
 ```powershell
 py -3 -m pip install Flask==3.1.2 Flask-SocketIO==5.6.0 PySide6==6.10.1 PyAutoGUI==0.9.54 pyperclip==1.11.0 pywin32==311 WMI==1.5.1 PyInstaller==6.19.0
 ```
 
-### 起動
+### 11.3 ソース起動
 
 ```powershell
 py -3 Mouse_Server.py
 ```
 
-起動条件:
-
-- `cert.pem` と `key.pem` がルートにあること
-- ポートが他プロセスと競合していないこと
-
-ソース実行時の注意:
-
-- Firewall 自動登録は frozen EXE 前提なので、ソース実行では効きません
-- 必要に応じて Windows Firewall を手動で開ける必要があります
-
-## ビルド方法
-
-ビルド入口は `build.py` です。
+### 11.4 EXE ビルド
 
 ```powershell
 py -3 build.py
 ```
 
-`build.py` が行うこと:
+### 11.5 `build.py` が行うこと
 
 1. `version.json` を読む
 2. `build/version_info.txt` を生成する
-3. PyInstaller onefile / noconsole / uac-admin で EXE を作る
-4. `modules/*.js` を外部フォルダとして `dist` にコピーする
-5. `cert.pem` / `key.pem` を `dist` にコピーする
-6. `tampermonkey/video_remote_bridge.user.js` を `dist` にコピーする
+3. PyInstaller で `MouseServer.exe` を作る
+4. `modules/*.js` を `dist/Mouse_Server/modules/` にコピーする
+5. `cert.pem` / `key.pem` を `dist/Mouse_Server/` にコピーする
+6. `tampermonkey/video_remote_bridge.user.js` を `dist/Mouse_Server/tampermonkey/` にコピーする
 
-### PyInstaller の埋め込み対象
-
-`build.py` と `MouseServer.spec` から読み取れる、EXE に埋め込まれる主なものは以下です。
-
-- `templates/`
-- `static/js/`
-- `static/manifest.json`
-- `static/icon.png`
-- `version.json`
-
-一方で、以下は EXE 外にコピーする運用です。
-
-- `modules/*.js`
-- `cert.pem`
-- `key.pem`
-- `tampermonkey/video_remote_bridge.user.js`
-
-これは、モジュールや証明書を EXE を作り直さず差し替えやすくするためです。
-
-### build.py と dist 既存内容のズレ
-
-現行の `build.py` は `--distpath=dist/Mouse_Server` を使います。  
-つまり「今この HEAD で新しくビルドした場合」の出力先は基本的に `dist/Mouse_Server/` です。
-
-ただし、リポジトリ内には以下のような過去ビルドのアーカイブも残っています。
-
-- `dist/0.9.1/`
-- `dist/0.11.15/`
-- `dist/0.11.24/`
-- `dist/0.12.2/`
-- `dist/0.13.7/`
-- `dist/0.17.5/`
-- `dist/0.17.10/`
-
-つまり、`dist/` の中身には「現行スクリプトの出力先」と「過去の成果物保管」が混在しています。  
-README を読むときは、以下のように解釈すると混乱しにくいです。
-
-- `build.py` が定義する現在の出力ルール: `dist/Mouse_Server/`
-- 既に置かれている履歴フォルダ: 過去リリースの保管物
-
-## フォルダ構成
-
-```text
-Mouse_Server/
-├─ Mouse_Server.py
-├─ build.py
-├─ MouseServer.spec
-├─ version.json
-├─ config.json
-├─ cert.pem
-├─ key.pem
-├─ modules/
-│  ├─ utility.js
-│  ├─ video.js
-│  └─ f_keys.js
-├─ static/
-│  ├─ icon.png
-│  ├─ manifest.json
-│  └─ js/
-│     ├─ main.js
-│     └─ modules-engine.js
-├─ templates/
-│  ├─ index.html
-│  └─ sw.js
-├─ tampermonkey/
-│  ├─ video_remote_bridge.user.js
-│  └─ relay_debug_test.user.js
-├─ mkcert/
-│  ├─ mkcert.exe
-│  └─ mkcert - ショートカット.lnk
-├─ build/
-│  ├─ version_info.txt
-│  └─ MouseServer/...
-└─ dist/
-   ├─ Mouse_Server/            <- 現行 build.py が出力する想定先
-   └─ 0.xx.xx/Mouse_Server/... <- 過去ビルド保管
-```
-
-## build/ と dist/ の成果物説明
-
-### build/
-
-`build/` は PyInstaller の中間生成物です。
-
-| パス | 内容 |
-| --- | --- |
-| `build/version_info.txt` | `version.json` から作る Windows EXE バージョン情報 |
-| `build/MouseServer/Analysis-00.toc` など | PyInstaller の解析途中ファイル |
-| `build/MouseServer/warn-MouseServer.txt` | hidden import などの警告メモ |
-| `build/MouseServer/xref-MouseServer.html` | 依存関係の HTML レポート |
-
-通常、配布対象として意識するのは `dist/` の方です。
-
-### dist/
-
-現行 `build.py` に従うと、最終的に以下のような構成を想定します。
+### 11.6 配布物構成
 
 ```text
 dist/Mouse_Server/
@@ -586,117 +932,89 @@ dist/Mouse_Server/
 ├─ cert.pem
 ├─ key.pem
 ├─ modules/
-│  ├─ utility.js
-│  ├─ video.js
-│  └─ f_keys.js
+│  └─ *.js
 └─ tampermonkey/
    └─ video_remote_bridge.user.js
 ```
 
-補足:
-
-- `config.json` は `build.py` がコピーしているわけではありません
-- 既存の `dist/0.17.10/Mouse_Server/config.json` のようなものは、その配布物を一度起動した結果として作られた可能性が高いです
-
-各成果物の意味:
+### 11.7 配布物の意味
 
 | ファイル | 用途 |
 | --- | --- |
-| `MouseServer.exe` | 本体 EXE |
-| `cert.pem` / `key.pem` | HTTPS 待受用 |
-| `modules/*.js` | 外部差し替え可能な操作モジュール |
-| `tampermonkey/video_remote_bridge.user.js` | relay 導入用 userscript |
+| `MouseServer.exe` | 本体 |
+| `cert.pem` / `key.pem` | HTTPS 用 |
+| `modules/*.js` | EXE 外で差し替える操作パネル |
+| `tampermonkey/video_remote_bridge.user.js` | relay 導入用 |
 
-## バージョン管理の意味
+---
 
-`version.json` には以下があります。
+## 12. 変更内容ごとの編集箇所早見表
 
-- `version`
-- `company`
-- `copyright`
-- `description`
+### 12.1 スマホの操作感を変えたい
 
-この値は以下に使われます。
+- `templates/index.html`
+- `static/js/main.js`
 
-- GUI や PWA 上のバージョン表示
-- `/api/status` の `version`
-- Service Worker のキャッシュ名
-- PyInstaller で埋め込む EXE バージョン情報
+### 12.2 ボタンを増やしたい
 
-そのため、フロント更新時に `version.json` を上げると、PWA 側の古いキャッシュ更新トリガーにもなります。
+- `modules/*.js`
+- 必要に応じて `Mouse_Server.py`
 
-## つまずきやすいポイント
+### 12.3 アクティブアプリ別分岐を増やしたい
 
-### 1. 証明書があるのにスマホで開けない
+- `modules/*.js` の `smart_key`
+- 必要に応じて `App` タブで EXE 名確認
 
-ありがちな原因:
+### 12.4 relay 対応サイトを増やしたい
 
-- スマホ側で mkcert のルート CA を信頼していない
-- `YOUR-PC.local` が名前解決できていない
-- IP でアクセスしているのに証明書 SAN に IP が入っていない
+- `tampermonkey/video_remote_bridge.user.js`
 
-### 2. relay が効かない
+### 12.5 新しいサーバー命令を増やしたい
 
-確認ポイント:
+- `Mouse_Server.py`
+- それを呼ぶ `modules/*.js`
 
-- PC ブラウザに Tampermonkey が入っているか
-- `video_remote_bridge.user.js` の `MOUSE_SERVER_URL` が現在の URL と一致しているか
-- `@connect` が現在のホスト名と一致しているか
-- 対応サイト、対応ページ、`<video>` 存在条件を満たしているか
-- ページがフォーカスされているか、またはフルスクリーンか
+### 12.6 PWA 側の表示を増やしたい
 
-### 3. PWA はつながるが動画ボタンが動かない
+- `templates/index.html`
+- `static/js/main.js`
+- 必要に応じて relay payload
 
-`video.js` は `smart_key` なので、実際には以下のどちらかが動きます。
+---
 
-- PotPlayer が前面ならローカルキー入力
-- relay がつながっていればブラウザ動画コマンド
+## 13. 確認手順
 
-どちらも満たさないと見た目上ボタンを押しても期待した動画操作になりません。
+### 13.1 modules 変更時
 
-### 4. EXE を配ったのに設定ファイルがない
+1. `version.json` を更新する
+2. サーバーを起動する
+3. PWA を再読み込みする
+4. 追加ボタンが表示されることを確認する
+5. GUI の `Key Assign` タブで送信内容を確認する
+6. 実際に押して想定イベントになることを確認する
 
-仕様です。  
-`config.json` はアプリ初回起動時に作られます。
+### 13.2 Tampermonkey 変更時
 
-### 5. モジュールを変えたのに画面が古い
+1. Tampermonkey のスクリプトを更新保存する
+2. 対象ページを開き直す
+3. relay 接続されることを確認する
+4. ボタン押下で `relay` が届くことを確認する
+5. `video_time_update` と `video_volume_update` が返ることを確認する
 
-PWA は Service Worker によるキャッシュを使います。  
-更新時は以下を確認します。
+### 13.3 Server 変更時
 
-- `version.json` を上げたか
-- ブラウザの再読み込みをしたか
-- Service Worker 更新が走ったか
+1. GUI が起動すること
+2. HTTPS で `/` が開くこと
+3. PWA から接続できること
+4. 追加 event が送受信できること
 
-## 今後メンテするときの見る順番
+---
 
-何か変えたいときは、だいたい以下の順で追うと早いです。
+## 14. 保守上の注意
 
-### スマホ操作の感度を変えたい
-
-1. `templates/index.html` の `CONFIG`
-2. `static/js/main.js`
-3. 必要なら `SCROLL_MULTIPLIER` / `SCROLL_CLAMP_MAX`
-
-### ボタンを増やしたい
-
-1. `modules/*.js`
-2. `static/js/modules-engine.js`
-3. GUI の Key Assign タブで自動反映確認
-
-### 動画サイト対応を増やしたい
-
-1. `tampermonkey/video_remote_bridge.user.js`
-2. `CATEGORIES` の `targets` と `actions`
-3. 必要なら `modules/video.js`
-
-### 配布物を見直したい
-
-1. `build.py`
-2. `MouseServer.spec`
-3. `dist/` の現物
-
-## ひとことで言うと
-
-このプロジェクトは「Windows PC 上で HTTPS の Socket.IO サーバーを立て、スマホをタッチパッド兼キーボード兼動画リモコンとして使うツール」です。  
-本体は `Mouse_Server.py`、UI は PWA、動画連携は Tampermonkey relay、配布は PyInstaller という理解で押さえておけば、たいていの変更点にたどり着けます。
+- modules は EXE 内ではなく外部コピー前提
+- relay 拡張は Tampermonkey 側が主系
+- modules 変更時は `version.json` 更新を併用する
+- 証明書更新時は relay 側 URL も同時に見直す
+- iPhone 利用時はルート CA 信頼設定まで行わないと HTTPS エラーが消えない
+- ソース実行時は Firewall 自動登録を前提にしない

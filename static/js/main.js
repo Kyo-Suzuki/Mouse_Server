@@ -47,6 +47,15 @@ socket.on('connect', () => {
 socket.on('disconnect', () => {
     statusInd.classList.remove('connected');
     offlineOverlay.classList.remove('hidden');
+    
+    // サーバーと切断されたら、推測タイマーも止める
+    if (videoTimeInterval) {
+        clearInterval(videoTimeInterval);
+        videoTimeInterval = null;
+    }
+    // 表示も直ちに TRACKPAD に戻す
+    const tl = document.getElementById('trackpad-label');
+    if (tl) tl.innerText = 'TRACKPAD';
 });
 
 let isVideoRelayConnected = false;

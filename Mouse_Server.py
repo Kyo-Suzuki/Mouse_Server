@@ -26,7 +26,7 @@ from flask_socketio import SocketIO, emit
 from PySide6.QtWidgets import (QApplication, QMainWindow, QTextEdit, QVBoxLayout, 
                              QWidget, QLabel, QSystemTrayIcon, QMenu, QHBoxLayout,
                              QPushButton, QLineEdit, QFrame, QScrollArea, QSizePolicy,
-                             QTabWidget, QCheckBox)
+                             QTabWidget, QCheckBox, QSplitter)
 from PySide6.QtCore import Qt, Signal, QObject, Slot, QTimer
 from PySide6.QtGui import QIcon, QAction, QPixmap, QColor, QFont, QClipboard, QIntValidator, QTextCursor
 
@@ -684,7 +684,40 @@ class MainWindow(QMainWindow):
         client_title = QLabel("接続中のデバイス")
         client_title.setStyleSheet("font-weight: bold; color: #4a5568;")
         client_layout.addWidget(client_title)
+
+        self.client_list = QLabel("なし")
+        self.client_list.setStyleSheet("color: #718096; font-size: 12px;")
+        client_layout.addWidget(self.client_list)
+        dash_layout.addWidget(client_card)
         
+        dash_layout.addStretch()
+
+        self.btn_exit = QPushButton("アプリを完全に終了")
+        self.btn_exit.setObjectName("btnExit")
+        self.btn_exit.clicked.connect(QApplication.instance().quit)
+        dash_layout.addWidget(self.btn_exit)
+
+        # --- ログタブ (2番目) ---
+        self.tab_log = QWidget()
+        log_tab_layout = QVBoxLayout(self.tab_log)
+        log_tab_layout.setContentsMargins(12, 12, 12, 12)
+        
+        self.log_area = QTextEdit()
+        self.log_area.setReadOnly(True)
+        self.log_area.setStyleSheet("""
+            QTextEdit {
+                background-color: #f8fafc; 
+                color: #2d3748; 
+                border: 1px solid #e2e8f0;
+                border-radius: 10px; 
+                padding: 10px;
+                font-family: 'Consolas', 'Courier New', monospace;
+                font-size: 11px;
+                line-height: 1.4;
+            }
+        """)
+        log_tab_layout.addWidget(self.log_area)
+
         # --- アクティブアプリログタブ (3番目) ---
         self.tab_app_monitor = QWidget()
         app_monitor_layout = QVBoxLayout(self.tab_app_monitor)
@@ -735,44 +768,94 @@ class MainWindow(QMainWindow):
         log_layout.addWidget(self.app_log)
         app_monitor_layout.addWidget(log_card)
 
-        self.client_list = QLabel("なし")
-        self.client_list.setStyleSheet("color: #718096; font-size: 12px;")
-        client_layout.addWidget(self.client_list)
-        dash_layout.addWidget(client_card)
+        # --- リファレンスタブ ---
+        self.tab_info = QWidget()
+        info_layout = QVBoxLayout(self.tab_info)
+        info_layout.setContentsMargins(12, 12, 12, 12)
         
-        dash_layout.addStretch()
-
-        self.btn_exit = QPushButton("アプリを完全に終了")
-        self.btn_exit.setObjectName("btnExit")
-        self.btn_exit.clicked.connect(QApplication.instance().quit)
-        dash_layout.addWidget(self.btn_exit)
-
-
-        # --- ログタブ ---
-        self.tab_log = QWidget()
-        log_layout = QVBoxLayout(self.tab_log)
-        log_layout.setContentsMargins(12, 12, 12, 12) # ログ周りにも余白を追加
+        info_label = QLabel("■ モジュール別キーアサイン一覧")
+        info_label.setStyleSheet("font-weight: bold; color: #4a5568; margin-bottom: 5px;")
         
-        self.log_area = QTextEdit()
-        self.log_area.setReadOnly(True)
-        # ライトモードのデザイン（モダンなスクロールバーは維持）
-        self.log_area.setStyleSheet("""
+        self.ref_text = QTextEdit()
+        self.ref_text.setReadOnly(True)
+        self.ref_text.setStyleSheet("""
             QTextEdit {
-                background-color: #f8fafc; 
+                background: #f8fafc; 
                 color: #2d3748; 
-                border: 1px solid #e2e8f0;
-                border-radius: 10px; 
-                padding: 10px;
+                padding: 15px; 
+                border-radius: 10px;
                 font-family: 'Consolas', 'Courier New', monospace;
-                font-size: 11px;
-                line-height: 1.4;
+                font-size: 12px;
+                line-height: 1.6;
             }
         """)
-        log_layout.addWidget(self.log_area)
+        
+        info_layout.addWidget(info_label)
+        info_layout.addWidget(self.ref_text)
 
         self.tabs.addTab(self.tab_dash, "ダッシュボード")
         self.tabs.addTab(self.tab_log, "ログ")
         self.tabs.addTab(self.tab_app_monitor, "アクティブアプリ")
+        self.tabs.addTab(self.tab_info, "リファレンス")
+
+        # 初回解析
+        self.update_reference()
+
+    def update_reference(self):
+        import re
+        output = []
+        try:
+            modules_dir = os.path.join(self.server.app.static_folder, 'modules')
+            if not os.path.exists(modules_dir):
+                self.ref_text.setText("モジュールディレクトリが見つかりません")
+                return
+
+            js_files = [f for f in os.listdir(modules_dir) if f.endswith('.js')]
+            for js_name in sorted(js_files):
+                output.append(f"【{js_name}】")
+                path = os.path.join(modules_dir, js_name)
+                with open(path, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                
+                # createButton のパターンを解析
+                # 第1引数のラベル名と、第2引数の emit 部分を抽出
+                # 例: createButton("ラベル", () => api.socket.emit('smart_key', { ... }))
+                pattern = r'createButton\(\s*["\'](.*?)["\']\s*,\s*\(\)\s*=>\s*api\.socket\.emit\((.*?)\)'
+                for match in re.finditer(pattern, content, re.DOTALL):
+                    label = match.group(1)
+                    raw_emit = match.group(2).strip()
+                    
+                    # 信号の種類ごとに整形
+                    if "'smart_key'" in raw_emit or '"smart_key"' in raw_emit:
+                        # smart_key の辞書部分を簡易解析
+                        output.append(f" - {label}")
+                        # 辞書の中身を改行等で整形
+                        dict_match = re.search(r'\{(.*)\}', raw_emit, re.DOTALL)
+                        if dict_match:
+                            inner = dict_match.group(1).replace('\n', ' ').strip()
+                            # 各ソフトごとの定義を抽出
+                            for part in re.split(r'["\']?\w+\.exe["\']?|default', inner):
+                                part = part.strip().strip(':').strip(',')
+                                if part:
+                                    # キー名やアクション名を抽出
+                                    k = re.search(r'key:\s*["\'](.*?)["\']|action:\s*["\'](.*?)["\']', part)
+                                    if k:
+                                        val = k.group(1) or k.group(2)
+                                        # ソフト名を特定するために元の inner から探し直す
+                                        # (簡易的な表示にする)
+                                        pass
+                            output.append(f"   └ 分岐処理: {inner[:100]}...")
+                    else:
+                        # 通常の key または relay
+                        k = re.search(r'key:\s*["\'](.*?)["\']|action:\s*["\'](.*?)["\']', raw_emit)
+                        val = (k.group(1) or k.group(2)) if k else "特殊操作"
+                        output.append(f" - {label}: {val}")
+                
+                output.append("") # ファイル間に空行
+
+            self.ref_text.setText("\n".join(output))
+        except Exception as e:
+            self.ref_text.setText(f"解析エラー: {str(e)}")
 
         self.btn_toggle.clicked.connect(self.toggle_server)
 

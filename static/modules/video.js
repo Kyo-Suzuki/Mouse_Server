@@ -60,16 +60,15 @@
             // --- 2〜4段目 メイン操作系 ---
 
             // 左側: 戻る系
-            const backSkips = [
-                { label: "◀ 2s", val: 2, row: 2 },
-                { label: "◀ 10s", val: 10, row: 3 },
-                { label: "◀ 30s", val: 30, row: 4 }
-            ];
-            backSkips.forEach(s => {
-                buttons.push(api.createButton(s.label, () => api.socket.emit('relay', { type: 'video_cmd', action: 'seek_backward', seconds: s.val }), {
-                    gridColumn: "1 / span 10", gridRow: s.row.toString(), bg: "#2c3e50"
-                }));
-            });
+            buttons.push(api.createButton("◀ 2s", () => api.socket.emit('relay', { type: 'video_cmd', action: 'seek_backward', seconds: 2 }), {
+                gridColumn: "1 / span 10", gridRow: "2", bg: "#2c3e50"
+            }));
+            buttons.push(api.createButton("◀ 10s", () => api.socket.emit('relay', { type: 'video_cmd', action: 'seek_backward', seconds: 10 }), {
+                gridColumn: "1 / span 10", gridRow: "3", bg: "#2c3e50"
+            }));
+            buttons.push(api.createButton("◀ 30s", () => api.socket.emit('relay', { type: 'video_cmd', action: 'seek_backward', seconds: 30 }), {
+                gridColumn: "1 / span 10", gridRow: "4", bg: "#2c3e50"
+            }));
 
             // 中央: 再生
             buttons.push(api.createButton("PLAY / PAUSE", () => api.socket.emit('smart_key', {
@@ -82,16 +81,15 @@
             }));
 
             // 右側: 進む系
-            const forwardSkips = [
-                { label: "2s ▶", val: 2, row: 2 },
-                { label: "10s ▶", val: 10, row: 3 },
-                { label: "30s ▶", val: 30, row: 4 }
-            ];
-            forwardSkips.forEach(s => {
-                buttons.push(api.createButton(s.label, () => api.socket.emit('relay', { type: 'video_cmd', action: 'seek_forward', seconds: s.val }), {
-                    gridColumn: "41 / span 10", gridRow: s.row.toString(), bg: "#2c3e50"
-                }));
-            });
+            buttons.push(api.createButton("2s ▶", () => api.socket.emit('relay', { type: 'video_cmd', action: 'seek_forward', seconds: 2 }), {
+                gridColumn: "41 / span 10", gridRow: "2", bg: "#2c3e50"
+            }));
+            buttons.push(api.createButton("10s ▶", () => api.socket.emit('relay', { type: 'video_cmd', action: 'seek_forward', seconds: 10 }), {
+                gridColumn: "41 / span 10", gridRow: "3", bg: "#2c3e50"
+            }));
+            buttons.push(api.createButton("30s ▶", () => api.socket.emit('relay', { type: 'video_cmd', action: 'seek_forward', seconds: 30 }), {
+                gridColumn: "41 / span 10", gridRow: "4", bg: "#2c3e50"
+            }));
 
             return buttons;
         }

@@ -16,22 +16,20 @@
             const buttons = [];
 
             // --- 1段目: F1 - F6 ---
-            for (let i = 1; i <= 6; i++) {
-                buttons.push(api.createButton(`F${i}`, () => api.socket.emit('key', { key: `f${i}` }), {
-                    gridColumn: "span 10",
-                    fontSize: "14px",
-                    bg: "#333"
-                }));
-            }
+            buttons.push(api.createButton("F1", () => api.socket.emit('key', { key: 'f1' }), { gridColumn: "span 10", fontSize: "14px", bg: "#333" }));
+            buttons.push(api.createButton("F2", () => api.socket.emit('key', { key: 'f2' }), { gridColumn: "span 10", fontSize: "14px", bg: "#333" }));
+            buttons.push(api.createButton("F3", () => api.socket.emit('key', { key: 'f3' }), { gridColumn: "span 10", fontSize: "14px", bg: "#333" }));
+            buttons.push(api.createButton("F4", () => api.socket.emit('key', { key: 'f4' }), { gridColumn: "span 10", fontSize: "14px", bg: "#333" }));
+            buttons.push(api.createButton("F5", () => api.socket.emit('key', { key: 'f5' }), { gridColumn: "span 10", fontSize: "14px", bg: "#333" }));
+            buttons.push(api.createButton("F6", () => api.socket.emit('key', { key: 'f6' }), { gridColumn: "span 10", fontSize: "14px", bg: "#333" }));
 
             // --- 2段目: F7 - F12 ---
-            for (let i = 7; i <= 12; i++) {
-                buttons.push(api.createButton(`F${i}`, () => api.socket.emit('key', { key: `f${i}` }), {
-                    gridColumn: "span 10",
-                    fontSize: "14px",
-                    bg: "#333"
-                }));
-            }
+            buttons.push(api.createButton("F7", () => api.socket.emit('key', { key: 'f7' }), { gridColumn: "span 10", fontSize: "14px", bg: "#333" }));
+            buttons.push(api.createButton("F8", () => api.socket.emit('key', { key: 'f8' }), { gridColumn: "span 10", fontSize: "14px", bg: "#333" }));
+            buttons.push(api.createButton("F9", () => api.socket.emit('key', { key: 'f9' }), { gridColumn: "span 10", fontSize: "14px", bg: "#333" }));
+            buttons.push(api.createButton("F10", () => api.socket.emit('key', { key: 'f10' }), { gridColumn: "span 10", fontSize: "14px", bg: "#333" }));
+            buttons.push(api.createButton("F11", () => api.socket.emit('key', { key: 'f11' }), { gridColumn: "span 10", fontSize: "14px", bg: "#333" }));
+            buttons.push(api.createButton("F12", () => api.socket.emit('key', { key: 'f12' }), { gridColumn: "span 10", fontSize: "14px", bg: "#333" }));
 
             // --- 3段目・4段目: ナビゲーションエリア ---
             const icon = {
@@ -41,30 +39,16 @@
                 right: '<svg viewBox="0 0 24 24" width="40" height="40" fill="currentColor"><path d="M16 12l-6-6v12z"/></svg>'
             };
 
-            const navKeys = [
-                // 左端 (F1の幅: 1-10列)
-                { label: "Home", key: "home", col: "1 / span 10", row: "3", bg: "#2c3e50" },
-                { label: "End", key: "end", col: "1 / span 10", row: "4", bg: "#2c3e50" },
+            buttons.push(api.createButton("Home", () => api.socket.emit('key', { key: 'home' }), { gridColumn: "1 / span 10", gridRow: "3", bg: "#2c3e50", fontSize: "13px" }));
+            buttons.push(api.createButton("End", () => api.socket.emit('key', { key: 'end' }), { gridColumn: "1 / span 10", gridRow: "4", bg: "#2c3e50", fontSize: "13px" }));
 
-                // 中央・十字キー (F2-F5の幅: 11-50列)
-                { label: icon.left, key: "left", col: "11 / span 13", row: "3 / span 2", bg: "#444" },
-                { label: icon.up, key: "up", col: "24 / span 14", row: "3", bg: "#444" },
-                { label: icon.down, key: "down", col: "24 / span 14", row: "4", bg: "#444" },
-                { label: icon.right, key: "right", col: "38 / span 13", row: "3 / span 2", bg: "#444" },
+            buttons.push(api.createButton(icon.left, () => api.socket.emit('key', { key: 'left' }), { gridColumn: "11 / span 13", gridRow: "3 / span 2", bg: "#444" }));
+            buttons.push(api.createButton(icon.up, () => api.socket.emit('key', { key: 'up' }), { gridColumn: "24 / span 14", gridRow: "3", bg: "#444" }));
+            buttons.push(api.createButton(icon.down, () => api.socket.emit('key', { key: 'down' }), { gridColumn: "24 / span 14", gridRow: "4", bg: "#444" }));
+            buttons.push(api.createButton(icon.right, () => api.socket.emit('key', { key: 'right' }), { gridColumn: "38 / span 13", gridRow: "3 / span 2", bg: "#444" }));
 
-                // 右端 (F6の幅: 51-60列)
-                { label: "PgUp", key: "pageup", col: "51 / span 10", row: "3", bg: "#2c3e50" },
-                { label: "PgDn", key: "pagedown", col: "51 / span 10", row: "4", bg: "#2c3e50" },
-            ];
-
-            navKeys.forEach(n => {
-                buttons.push(api.createButton(n.label, () => api.socket.emit('key', { key: n.key }), {
-                    gridColumn: n.col,
-                    gridRow: n.row,
-                    fontSize: "13px",
-                    bg: n.bg
-                }));
-            });
+            buttons.push(api.createButton("PgUp", () => api.socket.emit('key', { key: 'pageup' }), { gridColumn: "51 / span 10", gridRow: "3", bg: "#2c3e50", fontSize: "13px" }));
+            buttons.push(api.createButton("PgDn", () => api.socket.emit('key', { key: 'pagedown' }), { gridColumn: "51 / span 10", gridRow: "4", bg: "#2c3e50", fontSize: "13px" }));
 
             return buttons;
         }

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - Universal Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.17.4
+// @version      0.17.5
 // @description  Mouse ServerのリモコンからブラウザをJS操作で制御する汎用ブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*.youtube.com/*
@@ -191,7 +191,8 @@
                             type: 'video_time_update',
                             currentTime: v.currentTime,
                             duration: v.duration,
-                            isPlaying: !v.paused
+                            isPlaying: !v.paused,
+                            playbackRate: v.playbackRate
                         });
                     }
                 } else {
@@ -209,7 +210,8 @@
                     type: 'video_time_update',
                     currentTime: v.currentTime,
                     duration: v.duration,
-                    isPlaying: !v.paused
+                    isPlaying: !v.paused,
+                    playbackRate: v.playbackRate
                 });
             }
             // video要素の再生/一時停止/シーク完了 にもフック
@@ -242,7 +244,8 @@
             type: 'video_time_update',
             currentTime: v.currentTime,
             duration: v.duration,
-            isPlaying: !v.paused
+            isPlaying: !v.paused,
+            playbackRate: v.playbackRate
         });
     }
 
@@ -253,6 +256,7 @@
         v.addEventListener('play', sendVideoTime);
         v.addEventListener('pause', sendVideoTime);
         v.addEventListener('seeked', sendVideoTime);
+        v.addEventListener('ratechange', sendVideoTime);
         console.log('[🎬 Mouse Server Bridge] video イベントリスナー登録完了');
     }
 

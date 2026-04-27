@@ -53,6 +53,7 @@ let isVideoRelayConnected = false;
 let videoTimeInterval = null;
 let _videoBaseTime = 0;    // 受信した currentTime（秒）
 let _videoReceivedAt = 0;  // 受信した瞬間の Date.now()
+let _videoPlaybackRate = 1;// 再生速度（例：1.5）
 let simulatedDuration = 0;
 
 function fmtTime(s) {
@@ -62,8 +63,8 @@ function fmtTime(s) {
 }
 
 function updateVideoTimeDisplay() {
-    // 受信時刻からの実経過時間を加算して現在の推定秒数を計算
-    const elapsed = _videoReceivedAt ? (Date.now() - _videoReceivedAt) / 1000 : 0;
+    // 受信時刻からの実経過時間に再生速度を掛けて現在の推定秒数を計算
+    const elapsed = _videoReceivedAt ? ((Date.now() - _videoReceivedAt) / 1000) * _videoPlaybackRate : 0;
     const current = Math.min(_videoBaseTime + elapsed, simulatedDuration);
     const tl = document.getElementById('trackpad-label');
     if (tl) tl.innerText = `${fmtTime(current)} / ${fmtTime(simulatedDuration)}`;
@@ -94,6 +95,7 @@ socket.on('relay', (data) => {
         if (typeof data.currentTime === 'number' && typeof data.duration === 'number') {
             _videoBaseTime = data.currentTime;
             _videoReceivedAt = data.isPlaying ? Date.now() : 0; // 停止中は経過時間を加算しない
+            _videoPlaybackRate = data.playbackRate !== undefined ? data.playbackRate : 1;
             simulatedDuration = data.duration;
             updateVideoTimeDisplay();
             if (data.isPlaying) {

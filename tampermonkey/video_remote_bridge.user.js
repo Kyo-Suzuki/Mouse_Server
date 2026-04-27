@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server - Universal Remote Bridge
 // @namespace    http://tampermonkey.net/
-// @version      0.17.2
+// @version      0.17.3
 // @description  Mouse ServerのリモコンからブラウザをJS操作で制御する汎用ブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*.youtube.com/*
@@ -151,6 +151,12 @@
                 socket.disconnect();
                 socket = null;
             }
+        });
+
+        // コントローラー再接続時にサーバーから時間取得を依頼される
+        socket.on('request_video_status', () => {
+            console.log('[📡 Mouse Server Bridge] 時間取得依頼を受信');
+            sendVideoTime();
         });
 
         // サーバーからのコマンド受信と実行 (Routing)

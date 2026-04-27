@@ -207,6 +207,9 @@ class ServerManager(QObject):
                 self.broadcast_monitor_status(cached_monitor_count)
             else:
                 self.broadcast_monitor_status(cached_monitor_count, sid=request.sid)
+                # コントローラー再接続時、relay:videoが繋がっていれば現在時間を取得依頼する
+                if self.has_video_relay():
+                    self.socketio.emit('request_video_status', {})
 
         @self.socketio.on('disconnect')
         def handle_disconnect():

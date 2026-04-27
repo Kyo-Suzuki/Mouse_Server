@@ -510,7 +510,8 @@ class MainWindow(QMainWindow):
         try:
             hwnd = ctypes.windll.user32.GetForegroundWindow()
             if not hwnd:
-                self.active_app_val.setText("(なし)")
+                if hasattr(self, 'current_app_exe_label'):
+                    self.current_app_exe_label.setText("(なし)")
                 return
 
             pid = ctypes.c_ulong()
@@ -555,7 +556,8 @@ class MainWindow(QMainWindow):
                 self.last_app = app_name
 
         except Exception:
-            self.active_app_val.setText("エラー")
+            if hasattr(self, 'current_app_exe_label'):
+                self.current_app_exe_label.setText("エラー")
 
     def setup_ui(self):
         self.setStyleSheet("""

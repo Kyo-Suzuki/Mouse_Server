@@ -49,9 +49,27 @@ socket.on('disconnect', () => {
     offlineOverlay.classList.remove('hidden');
 });
 
+let isVideoRelayConnected = false;
+
 socket.on('server_status', (data) => {
     if (data.monitors !== undefined) {
         updateMonitorDisplay(data.monitors);
+    }
+    if (data.video_relay_connected !== undefined) {
+        isVideoRelayConnected = data.video_relay_connected;
+        if (!isVideoRelayConnected) {
+            // リレーが存在しない時（PotPlayer時やブラウザ切断時）は常にフォールバック
+            const tl = document.getElementById('trackpad-label');
+            if (tl) tl.innerText = 'TRACKPAD';
+        }
+    }
+});
+
+socket.on('relay', (data) => {
+    // リレーから動画の再生時間が送られてきて、かつリレーが有効な時だけ表示
+    if (data.type === 'video_time_update' && isVideoRelayConnected) {
+        const tl = document.getElementById('trackpad-label');
+        if (tl) tl.innerText = data.timeStr;
     }
 });
 

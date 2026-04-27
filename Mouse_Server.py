@@ -339,8 +339,19 @@ class ServerManager(QObject):
             except:
                 pass
 
+    def has_video_relay(self):
+        for client in self.connected_ips.values():
+            if client['info'] == 'relay:video':
+                return True
+        return False
+
     def broadcast_monitor_status(self, count, sid=None):
-        payload = {'monitors': int(count), 'clients': len(self.connected_ips), 'version': VERSION}
+        payload = {
+            'monitors': int(count), 
+            'clients': len(self.connected_ips), 
+            'version': VERSION,
+            'video_relay_connected': self.has_video_relay()
+        }
         try:
             if sid:
                 self.socketio.emit('server_status', payload, to=sid)

@@ -16,8 +16,11 @@
             const buttons = [];
 
             // --- 1段目: コマ送り & 音量 & 閉じる ---
-            // 左端: コマ戻し (,)
-            buttons.push(api.createButton("◀ 1F", () => api.socket.emit('key', { key: ',' }), {
+            // 左端: コマ戻し
+            buttons.push(api.createButton("◀ 1F", () => api.socket.emit('smart_key', {
+                "PotPlayerMini64.exe": { _type: "key", key: "," },
+                "default": { _type: "relay", type: "video_cmd", action: "frame_backward" }
+            }), {
                 gridColumn: "1 / span 10", gridRow: "1", bg: "#2c3e50"
             }));
 
@@ -32,8 +35,11 @@
                 gridColumn: "31 / span 10", gridRow: "1", bg: "#444"
             }));
 
-            // 右側: コマ送り (.)
-            buttons.push(api.createButton("1F ▶", () => api.socket.emit('key', { key: '.' }), {
+            // 右側: コマ送り
+            buttons.push(api.createButton("1F ▶", () => api.socket.emit('smart_key', {
+                "PotPlayerMini64.exe": { _type: "key", key: "." },
+                "default": { _type: "relay", type: "video_cmd", action: "frame_forward" }
+            }), {
                 gridColumn: "41 / span 10", gridRow: "1", bg: "#2c3e50"
             }));
 

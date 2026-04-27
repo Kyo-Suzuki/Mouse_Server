@@ -92,15 +92,49 @@ def build():
         "--hidden-import=PySide6.QtGui",
         "--hidden-import=PySide6.QtWidgets",
         "--add-data=templates;templates",
-        "--add-data=static;static",
+        # static フォルダから modules を除いて個別に内蔵
+        "--add-data=static/js;static/js",
+        "--add-data=static/manifest.json;static",
+        "--add-data=static/icon.png;static",
         "--add-data=version.json;.",
-        "--add-data=cert.pem;.",
-        "--add-data=key.pem;.",
         f"--version-file={version_file}",
     ]
 
     # ビルド実行
     PyInstaller.__main__.run(opts)
+
+    # --- ビルド後の後処理: modules, certs を外部に出す ---
+    import shutil
+    
+    # 1. modules フォルダのコピー
+    target_modules_dir = os.path.join(dist_path, "modules")
+    print(f"--- 外部モジュールフォルダを作成中: {target_modules_dir} ---")
+    if os.path.exists(target_modules_dir):
+        shutil.rmtree(target_modules_dir)
+    os.makedirs(target_modules_dir, exist_ok=True)
+    
+    src_modules_dir = "modules"
+    if os.path.exists(src_modules_dir):
+        for f in os.listdir(src_modules_dir):
+            if f.endswith(".js"):
+                shutil.copy(os.path.join(src_modules_dir, f), target_modules_dir)
+                print(f"  Copied Module: {f}")
+
+    # 2. SSL証明書のコピー
+    for pem in ["cert.pem", "key.pem"]:
+        if os.path.exists(pem):
+            shutil.copy(pem, dist_path)
+            print(f"  Copied SSL File: {pem}")
+
+    # 3. tampermonkey フォルダのコピー
+    target_tm_dir = os.path.join(dist_path, "tampermonkey")
+    print(f"--- Tampermonkeyフォルダを作成中: {target_tm_dir} ---")
+    os.makedirs(target_tm_dir, exist_ok=True)
+    
+    src_tm_file = os.path.join("tampermonkey", "video_remote_bridge.user.js")
+    if os.path.exists(src_tm_file):
+        shutil.copy(src_tm_file, target_tm_dir)
+        print(f"  Copied Script: {os.path.basename(src_tm_file)}")
 
     print(f"\n--- ビルド完了 ---")
     print(f"{dist_path}/{APP_NAME}.exe が生成されました。")

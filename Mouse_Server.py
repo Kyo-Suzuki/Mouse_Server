@@ -38,6 +38,17 @@ def resource_path(relative_path):
 # 実行ファイルと同じディレクトリの config.json を指す
 CONFIG_FILE = os.path.join(os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else __file__), 'config.json')
 
+def get_modules_dir():
+    """プロジェクト直下（またはEXEの隣）にある modules フォルダを優先し、なければ内蔵リソースを返す"""
+    # 開発時は __file__ の場所、EXE時は sys.executable の場所
+    base_dir = os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else __file__)
+    external_dir = os.path.normpath(os.path.join(base_dir, 'modules'))
+    
+    if os.path.exists(external_dir):
+        return external_dir
+    # 予備として内蔵リソースを返す
+    return resource_path(os.path.join('static', 'modules'))
+
 def load_config():
     default_config = {"port": 5000, "firewall_registered": False}
     try:
@@ -165,7 +176,7 @@ class ServerManager(QObject):
 
         @self.app.route('/api/modules')
         def list_modules():
-            modules_dir = os.path.join(self.app.static_folder, 'modules')
+            modules_dir = get_modules_dir()
             if not os.path.exists(modules_dir): return jsonify([])
             return jsonify([f for f in os.listdir(modules_dir) if f.endswith('.js')])
 
@@ -178,6 +189,10 @@ class ServerManager(QObject):
         @self.app.route('/manifest.json')
         def serve_manifest():
             return send_from_directory('static', 'manifest.json', mimetype='application/json')
+
+        @self.app.route('/static/modules/<path:path>')
+        def serve_modules(path):
+            return send_from_directory(get_modules_dir(), path)
 
         @self.app.route('/static/<path:path>')
         def serve_static(path): return send_from_directory('static', path)
@@ -371,7 +386,16 @@ class ServerManager(QObject):
         if self.is_running: return
         self.port = port
         self.log_msg.emit(f"Starting server on port {port}...")
-        cert, key = resource_path('cert.pem'), resource_path('key.pem')
+        
+        # SSL証明書のパス解決（EXEの隣を優先）
+        base_dir = os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else __file__)
+        cert = os.path.join(base_dir, 'cert.pem')
+        key = os.path.join(base_dir, 'key.pem')
+        
+        # 外部になければ内蔵リソースを確認
+        if not os.path.exists(cert): cert = resource_path('cert.pem')
+        if not os.path.exists(key): key = resource_path('key.pem')
+
         if not os.path.exists(cert) or not os.path.exists(key):
             self.log_msg.emit("SSL Files Missing!")
             return
@@ -823,7 +847,7 @@ class MainWindow(QMainWindow):
         
         import re
         try:
-            modules_dir = os.path.join(self.server.app.static_folder, 'modules')
+            modules_dir = get_modules_dir()
             if not os.path.exists(modules_dir):
                 self.ref_browser.setHtml("<h3>エラー: モジュールディレクトリが見つかりません</h3>")
                 return

@@ -119,6 +119,78 @@ def load_version():
     except Exception:
         return "0.0.0"
 
+# ==========================================
+# タスクスケジューラ ユーティリティ
+# ==========================================
+TASK_NAME = "MouseServer_AutoStart"
+
+def is_task_registered():
+    """タスクスケジューラに自動起動タスクが登録済みかどうかを確認する"""
+    try:
+        startupinfo = subprocess.STARTUPINFO()
+        startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startupinfo.wShowWindow = 0
+        result = subprocess.run(
+            ['schtasks', '/Query', '/TN', TASK_NAME, '/FO', 'LIST'],
+            capture_output=True, text=True, startupinfo=startupinfo,
+            creationflags=subprocess.CREATE_NO_WINDOW
+        )
+        return result.returncode == 0
+    except Exception:
+        return False
+
+def register_startup_task(log_callback=None):
+    """タスクスケジューラにログオン時・最上位権限で自動起動するタスクを登録する"""
+    if not getattr(sys, 'frozen', False):
+        return False
+    try:
+        exe_path = os.path.abspath(sys.executable)
+        startupinfo = subprocess.STARTUPINFO()
+        startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startupinfo.wShowWindow = 0
+        result = subprocess.run(
+            [
+                'schtasks', '/Create', '/F',
+                '/TN', TASK_NAME,
+                '/TR', f'"{exe_path}"',
+                '/SC', 'ONLOGON',
+                '/RL', 'HIGHEST',
+                '/DELAY', '0000:05',
+            ],
+            capture_output=True, text=True, startupinfo=startupinfo,
+            creationflags=subprocess.CREATE_NO_WINDOW
+        )
+        if result.returncode == 0:
+            if log_callback: log_callback("自動起動タスクを登録しました。")
+            return True
+        else:
+            if log_callback: log_callback(f"タスク登録失敗: {result.stderr.strip()}")
+            return False
+    except Exception as e:
+        if log_callback: log_callback(f"タスク登録エラー: {e}")
+        return False
+
+def unregister_startup_task(log_callback=None):
+    """タスクスケジューラから自動起動タスクを削除する"""
+    try:
+        startupinfo = subprocess.STARTUPINFO()
+        startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startupinfo.wShowWindow = 0
+        result = subprocess.run(
+            ['schtasks', '/Delete', '/F', '/TN', TASK_NAME],
+            capture_output=True, text=True, startupinfo=startupinfo,
+            creationflags=subprocess.CREATE_NO_WINDOW
+        )
+        if result.returncode == 0:
+            if log_callback: log_callback("自動起動タスクを解除しました。")
+            return True
+        else:
+            if log_callback: log_callback(f"タスク解除失敗: {result.stderr.strip()}")
+            return False
+    except Exception as e:
+        if log_callback: log_callback(f"タスク解除エラー: {e}")
+        return False
+
 VERSION = load_version()
 SCROLL_MULTIPLIER = 3
 SCROLL_CLAMP_MAX = 60
@@ -734,6 +806,28 @@ class MainWindow(QMainWindow):
         client_layout.addWidget(self.client_list)
         dash_layout.addWidget(client_card)
         
+        # --- 自動起動設定カード ---
+        startup_card = QFrame()
+        startup_card.setObjectName("card")
+        startup_layout = QHBoxLayout(startup_card)
+        
+        self.chk_autostart = QCheckBox("ログオン時に管理者権限で自動起動")
+        self.chk_autostart.setStyleSheet("font-weight: bold; color: #4a5568;")
+        
+        # EXEビルド時のみ有効
+        is_frozen = getattr(sys, 'frozen', False)
+        self.chk_autostart.setEnabled(is_frozen)
+        if is_frozen:
+            self.chk_autostart.setChecked(is_task_registered())
+            self.chk_autostart.setToolTip("タスクスケジューラにログオン時の自動起動タスクを登録・解除します")
+        else:
+            self.chk_autostart.setToolTip("この機能はEXEビルド版でのみ使用できます")
+        
+        self.chk_autostart.toggled.connect(self.on_autostart_toggled)
+        startup_layout.addWidget(self.chk_autostart)
+        startup_layout.addStretch()
+        dash_layout.addWidget(startup_card)
+
         dash_layout.addStretch()
 
         self.btn_exit = QPushButton("アプリを完全に終了")
@@ -1121,6 +1215,20 @@ class MainWindow(QMainWindow):
         if url != "---":
             QApplication.clipboard().setText(url)
             self.append_log("URL copied")
+
+    def on_autostart_toggled(self, checked):
+        """自動起動チェックボックスのON/OFFに応じてタスクスケジューラを操作する"""
+        log = lambda msg: self.server.log_msg.emit(msg)
+        if checked:
+            success = register_startup_task(log_callback=log)
+        else:
+            success = unregister_startup_task(log_callback=log)
+        
+        # 失敗した場合はチェック状態を元に戻す（シグナルの再帰を防ぐためブロック）
+        if not success:
+            self.chk_autostart.blockSignals(True)
+            self.chk_autostart.setChecked(not checked)
+            self.chk_autostart.blockSignals(False)
 
 
     def append_log(self, text):

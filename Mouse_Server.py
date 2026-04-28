@@ -90,7 +90,7 @@ def register_self_to_firewall(log_callback=None):
         
         # ルールがない、またはパスが自分と違う場合
         if not existing_path or existing_path.lower() != exe_path.lower():
-            if log_callback: log_callback("Updating firewall rules...")
+            if log_callback: log_callback("ファイアウォール ルールを更新しています...")
             
             # 古いルールがあれば削除
             if existing_path:
@@ -105,11 +105,11 @@ def register_self_to_firewall(log_callback=None):
             ]
             subprocess.run(add_cmd, capture_output=True, text=True, check=True, startupinfo=startupinfo, creationflags=subprocess.CREATE_NO_WINDOW)
             
-            if log_callback: log_callback("Firewall rules updated.")
+            if log_callback: log_callback("ファイアウォール ルールを更新しました。")
             return True
         return True
     except Exception as e:
-        if log_callback: log_callback(f"Firewall update failed: {e}")
+        if log_callback: log_callback(f"ファイアウォール ルール更新失敗: {e}")
     return False
 
 def load_version():
@@ -287,7 +287,7 @@ class ServerManager(QObject):
                 'info': info,
                 'time': time.strftime('%H:%M:%S')
             }
-            self.log_msg.emit(f"Connected: {ip} [{info}]")
+            self.log_msg.emit(f"接続: {ip} [{info}]")
             self.update_ui_clients()
             # relay接続時はビデオリレー状態が変わるので全員に通知、それ以外は自分だけに送る
             if client_type == 'relay':
@@ -302,9 +302,9 @@ class ServerManager(QObject):
         def handle_disconnect():
             client_data = self.connected_ips.pop(request.sid, None)
             if isinstance(client_data, dict):
-                self.log_msg.emit(f"Disconnected: {client_data['ip']} [{client_data['info']}]")
+                self.log_msg.emit(f"切断: {client_data['ip']} [{client_data['info']}]")
             else:
-                self.log_msg.emit(f"Disconnected: Unknown")
+                self.log_msg.emit("切断: 不明なクライアント")
             self.update_ui_clients()
             self.broadcast_monitor_status(cached_monitor_count)
 
@@ -362,7 +362,7 @@ class ServerManager(QObject):
                 if text:
                     pyperclip.copy(text)
                     pyautogui.hotkey('ctrl', 'v')
-                    self.log_msg.emit(f"Pasted text: {text[:20]}...")
+                    self.log_msg.emit(f"テキスト貼り付け: {text[:20]}...")
             except: pass
 
         @self.socketio.on('key')
@@ -411,7 +411,7 @@ class ServerManager(QObject):
                 if action == 'display_switch':
                     mode = data.get('mode', 'extend')
                     subprocess.run(['DisplaySwitch.exe', f'/{mode}'], shell=True)
-                    self.log_msg.emit(f"DisplaySwitch: {mode}")
+                    self.log_msg.emit(f"画面切り替え: {mode}")
                     if callable(self.request_monitor_refresh):
                         try:
                             self.request_monitor_refresh()
@@ -457,7 +457,7 @@ class ServerManager(QObject):
     def start_server(self, port):
         if self.is_running: return
         self.port = port
-        self.log_msg.emit(f"Starting server on port {port}...")
+        self.log_msg.emit(f"ポート {port} でサーバーを起動しています...")
         
         # SSL証明書のパス解決（EXEの隣を優先）
         base_dir = os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else __file__)
@@ -469,18 +469,18 @@ class ServerManager(QObject):
         if not os.path.exists(key): key = resource_path('key.pem')
 
         if not os.path.exists(cert) or not os.path.exists(key):
-            self.log_msg.emit("SSL Files Missing!")
+            self.log_msg.emit("SSL 証明書ファイルが見つかりません。")
             return
 
         def run():
             try:
                 self.is_running = True
                 self.status_changed.emit(True)
-                self.log_msg.emit(f"Server running at https://{socket.gethostname()}.local:{self.port}")
+                self.log_msg.emit(f"サーバー起動中: https://{socket.gethostname()}.local:{self.port}")
                 self.socketio.run(self.app, host='0.0.0.0', port=self.port, 
                                  ssl_context=(cert, key), allow_unsafe_werkzeug=True)
             except Exception as e:
-                self.log_msg.emit(f"Server Error: {e}")
+                self.log_msg.emit(f"サーバーエラー: {e}")
                 self.stop_server()
 
         self.server_thread = threading.Thread(target=run, daemon=True)
@@ -493,7 +493,7 @@ class ServerManager(QObject):
         except: pass
         self.is_running = False
         self.status_changed.emit(False)
-        self.log_msg.emit("Server Stopped")
+        self.log_msg.emit("サーバー停止")
 
 # --- Mouse/Monitor Utils ---
 def fast_move_relative(dx, dy):
@@ -1141,14 +1141,14 @@ class MainWindow(QMainWindow):
             try:
                 port = int(self.port_input.text())
                 if not (1 <= port <= 65535):
-                    self.append_log("Invalid Port Range (1-65535)")
+                    self.append_log("ポート範囲エラー: 1-65535")
                     return
                 
                 self.config['port'] = port
                 save_config(self.config)
                 self.server.start_server(port)
             except:
-                self.append_log("Invalid Port")
+                self.append_log("無効なポートです")
 
     def on_status_changed(self, running):
         if running:
@@ -1208,13 +1208,13 @@ class MainWindow(QMainWindow):
 
     def update_monitor_info(self, count):
         self.card_monitors.value_label.setText(str(count))
-        self.append_log(f"Monitor count changed: {count}")
+        self.append_log(f"モニター数変更: {count}")
 
     def copy_url(self):
         url = self.url_text.text()
         if url != "---":
             QApplication.clipboard().setText(url)
-            self.append_log("URL copied")
+            self.append_log("URLをコピーしました")
 
     def on_autostart_toggled(self, checked):
         """自動起動チェックボックスのON/OFFに応じてタスクスケジューラを操作する"""

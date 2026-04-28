@@ -146,8 +146,7 @@ Dashboard は日常運用の中心画面である。
 - 現在の接続 URL 確認
 - スマートフォンへ渡す URL のコピー
 - 今つながっている controller / relay の確認
-- 完全終了
-
+- アプリケーション完全終了ボタン
 ### 3.2 Log タブ
 
 Log タブは運用ログを確認する画面である。
@@ -217,21 +216,34 @@ Key Assign タブは、`modules/*.js` を解析して、ボタンと送信内容
 
 ### 4.1 主要ファイル
 
+#### サーバー・PWA 本体
 | パス | 役割 |
-| --- | --- |
+| :--- | :--- |
 | `Mouse_Server.py` | サーバー本体、GUI、本体ロジック、Windows 操作 |
-| `build.py` | PyInstaller ビルド実行スクリプト |
-| `MouseServer.spec` | PyInstaller 設定ファイル |
-| `config.json` | ポート設定、初回 Firewall 登録フラグ |
-| `version.json` | バージョン文字列、EXE メタ情報 |
-| `cert.pem` / `key.pem` | HTTPS 用証明書と秘密鍵 |
 | `templates/index.html` | PWA 画面本体 |
 | `templates/sw.js` | Service Worker |
 | `static/js/main.js` | トラックパッド、入力欄、接続表示、relay 表示 |
 | `static/js/modules-engine.js` | modules 読み込みとボタン制御エンジン |
+
+#### 拡張 (Modules / Relay)
+| パス | 役割 |
+| :--- | :--- |
 | `modules/*.js` | 外部モジュール定義 |
-| `tampermonkey/video_remote_bridge.user.js` | relay 本体 |
+| `tampermonkey/video_remote_bridge.user.js` | relay 本体 (ブラウザ側中継スクリプト) |
+
+#### 証明書関連
+| パス | 役割 |
+| :--- | :--- |
 | `mkcert/mkcert.exe` | 証明書生成ツール |
+| `cert.pem` / `key.pem` | HTTPS 用証明書と秘密鍵 |
+
+#### 設定・ビルド関連
+| パス | 役割 |
+| :--- | :--- |
+| `config.json` | ポート設定、初回 Firewall 登録フラグ |
+| `version.json` | バージョン文字列、EXE メタ情報 |
+| `build.py` | PyInstaller ビルド実行スクリプト |
+| `MouseServer.spec` | PyInstaller 設定ファイル |
 
 ### 4.2 フォルダ構成
 

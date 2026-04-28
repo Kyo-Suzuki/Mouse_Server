@@ -717,11 +717,20 @@ api.socket.emit('server_exec', {
 1. EXE と同じ階層
 2. 開発実行時のリソースパス
 
+#### Tips: `mkcert.exe` の役割
+
+- `mkcert/mkcert.exe` は、ローカル開発用の HTTPS 証明書を作るツールである
+- 公開認証局は使わず、PC 内にローカル専用のルート CA を作り、その CA で `cert.pem` を発行する
+- `-install` は、ローカル用ルート CA を作成し、現在の PC の信頼ストアへ登録する
+- `-cert-file cert.pem -key-file key.pem "<PC名>.local" "localhost"` は、指定したホスト名向けの `cert.pem` と `key.pem` を生成する
+- `-CAROOT` は、mkcert がルート CA を保存しているフォルダを表示する
+- `cert.pem` / `key.pem` はプロジェクトが直接使うファイルで、`rootCA.pem` / `rootCA-key.pem` は mkcert が内部で使う親証明書と親鍵である
+
 ### 9.2 現在の想定ホスト名
 
 現在の運用前提ホスト名は次の通り。
 
-- `YOUR-PC.local`
+- `<PC名>.local`
 - `localhost`
 
 PC 名が変わる場合や IP 直指定で運用する場合は、証明書を再生成すること。
@@ -746,16 +755,12 @@ hostname
 .\mkcert\mkcert.exe -cert-file cert.pem -key-file key.pem "<PC名>.local" "localhost"
 ```
 
-例:
-
-```powershell
-.\mkcert\mkcert.exe -cert-file cert.pem -key-file key.pem "YOUR-PC.local" "localhost"
-```
+このコマンドを実行すると、カレントディレクトリに `cert.pem` と `key.pem` が生成される。
 
 #### 手順 4: IP 運用もする場合は IP も SAN に含める
 
 ```powershell
-.\mkcert\mkcert.exe -cert-file cert.pem -key-file key.pem "YOUR-PC.local" "localhost" "192.168.1.10"
+.\mkcert\mkcert.exe -cert-file cert.pem -key-file key.pem "<PC名>.local" "localhost" "192.168.1.10"
 ```
 
 #### 手順 5: 配布用フォルダにも反映する
@@ -786,11 +791,15 @@ mkcert で作成した `cert.pem` を iPhone が信頼するためには、ホ�
 
 #### 手順 2: そのフォルダを開く
 
+このフォルダは mkcert がローカル開発用に使うルート CA の保存場所である。
+環境によって場所は異なるため、固定パスは書かず、毎回 `.\mkcert\mkcert.exe -CAROOT` の結果を使うこと。
+
 フォルダ内に通常は次のようなファイルがある。
 
 - `rootCA.pem`
 - `rootCA-key.pem`
 
+`rootCA.pem` は配布用のルート証明書、`rootCA-key.pem` はその秘密鍵である。
 このうち iPhone に渡すのは `rootCA.pem` のみであり、`rootCA-key.pem` は絶対に配布しないこと。
 
 #### 手順 3: `rootCA.pem` を iPhone に渡す
@@ -845,6 +854,8 @@ mkcert で作成した `cert.pem` を iPhone が信頼するためには、ホ�
 
 ### 10.1 `config.json`
 
+アプリケーションの状態を永続化する設定ファイルである。
+
 ```json
 {
     "port": 5000,
@@ -859,6 +870,32 @@ mkcert で作成した `cert.pem` を iPhone が信頼するためには、ホ�
 
 `config.json` は初回起動時に生成される。
 
+`firewall_registered` は、EXE 初回起動時に Windows Firewall への登録処理を一度だけ行うための状態フラグである。
+`false` の間は起動時に Firewall 登録処理を試行し、成功したら `true` に更新して次回以降の重複実行を避ける。
+この登録が行われていないと、同一 LAN 上のスマートフォンや他端末から待受ポートへ接続できず、Mouse Server へ通信できない場合がある。
+
+#### Tips: Windows Firewall 登録処理の中身
+
+- この処理は EXE 実行時のみ動き、`py -3 Mouse_Server.py` のような開発実行時には動かない
+- 登録名は `MouseServer` 固定で、既存の Firewall ルールからその表示名を探す
+- 既存ルールが見つかった場合は、そのルールに記録されている `Program` パスを現在の `sys.executable` と比較する
+- ルールが存在しない場合、または EXE の配置場所が変わってパス不一致になった場合だけ、登録更新を行う
+- パス不一致時は古い `MouseServer` ルールを削除してから、現在の EXE パスで新しい受信許可ルールを作り直す
+- 作成するルールは `Inbound` `Allow` `TCP` `Profile Any` で、プログラム指定のルールとして登録される
+- これにより、EXE を別フォルダへ移動したあとも古いパスのまま Firewall ルールが残る状態を避けている
+
+#### Tips: Windows 側での確認方法
+
+- GUI で確認する場合は、`Windows Defender Firewall with Advanced Security` を開き、`受信の規則` から `MouseServer` を探す
+- 該当ルールの `プログラム` 列やプロパティを開くと、どの EXE パスに対して許可しているか確認できる
+- PowerShell で確認する場合は、次のコマンドで `MouseServer` ルールの登録先プログラムを確認できる
+
+```powershell
+Get-NetFirewallRule -DisplayName "MouseServer" |
+    Get-NetFirewallApplicationFilter |
+    Select-Object -ExpandProperty Program
+```
+
 ### 10.2 `version.json`
 
 `version.json` は次の用途を兼ねる。
@@ -867,17 +904,6 @@ mkcert で作成した `cert.pem` を iPhone が信頼するためには、ホ�
 - `/api/status` のバージョン
 - Service Worker の更新トリガー
 - EXE のバージョンメタ情報
-
-内容例:
-
-```json
-{
-    "version": "0.17.10",
-    "company": "Kyo-Suzuki",
-    "copyright": "Copyright (C) 2026 Kyo-Suzuki",
-    "description": "Mouse Server"
-}
-```
 
 ### 10.3 バージョンを上げるべき場面
 
@@ -949,7 +975,7 @@ dist/Mouse_Server/
    └─ video_remote_bridge.user.js
 ```
 
-### 11.7 配布物の意味
+### 11.7 配布物の用途
 
 | ファイル | 用途 |
 | --- | --- |

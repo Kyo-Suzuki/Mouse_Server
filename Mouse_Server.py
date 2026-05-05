@@ -212,12 +212,12 @@ SCROLL_CLAMP_MAX = 60
 
 # カラーテーマ設定（サーバー・iPhone共通）
 COLOR_THEME = {
-    'none': '#666666',       # 待機中
-    'controller': '#00ff00', # 接続中（緑）
-    'relay': '#00ffff',      # ブラウザリレー（シアン）
-    'monitor': '#ffaa00',    # アプリ監視（オレンジ）
-    'mixed': '#ff00ff',      # 混在（マゼンタ）
+    'none': '#666666',       # 待機中 / オフライン
+    'connected': '#00ff00', # 接続中（緑）
+    'relay': '#00ffff',      # ビデオ連携中（シアン）
+    'mixed': '#ff00ff',      # 混合：自分 ＋ ビデオ連携（マゼンタ）
 }
+
 
 
 def is_admin():
@@ -1388,10 +1388,9 @@ class MainWindow(QMainWindow):
         if has_controller and has_video: 
             self.update_tray_icon('mixed')
         elif has_video: 
-            # ビデオ連携はあるがコントローラーがない場合（通常は起きないが念のため）
-            self.update_tray_icon('relay' if is_relay else 'monitor')
+            self.update_tray_icon('relay')
         elif has_controller: 
-            self.update_tray_icon('controller')
+            self.update_tray_icon('connected')
         else: 
             self.update_tray_icon('none')
 

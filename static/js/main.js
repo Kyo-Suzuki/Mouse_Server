@@ -40,12 +40,13 @@ if (btnTv && typeof window.setupButton === 'function') {
 
 socket.on('connect', () => {
     statusInd.classList.add('connected');
+    offlineOverlay.classList.remove('visible');
     offlineOverlay.classList.add('hidden');
     if (typeof loadModules === 'function') loadModules(true);
 });
 
 socket.on('disconnect', () => {
-    statusInd.classList.remove('connected');
+    statusInd.classList.remove('connected', 'state-connected', 'state-relay', 'state-monitor', 'state-mixed');
     offlineOverlay.classList.remove('hidden');
     
     // サーバーと切断されたら、推測タイマーも止める
@@ -114,10 +115,10 @@ socket.on('server_status', (data) => {
     const hasVideo = isVideoRelayConnected || isVideoMonitorActive;
 
     if (hasVideo) {
-        // ビデオ連携がある ＝ iPhone（コントローラー）とビデオの「混合」状態
+        // ビデオ連携がある ＝ マゼンタ
         statusInd.classList.add('state-mixed');
     } else {
-        // 通常のコントローラー接続状態
+        // 通常のコントローラー接続状態 ＝ 緑
         statusInd.classList.add('state-connected');
     }
 

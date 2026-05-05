@@ -91,6 +91,13 @@ function updateVideoTimeDisplay() {
 }
 
 socket.on('server_status', (data) => {
+    // サーバーから送られてきたカラーテーマを適用
+    if (data.theme) {
+        Object.entries(data.theme).forEach(([key, color]) => {
+            document.documentElement.style.setProperty(`--color-${key}`, color);
+        });
+    }
+
     if (data.monitors !== undefined) {
         updateMonitorDisplay(data.monitors);
     }
@@ -101,12 +108,24 @@ socket.on('server_status', (data) => {
         isVideoMonitorActive = data.video_monitor_active;
     }
 
-    // いずれかが有効ならインジケーターをON（色は後ほど分離）
+    // 状態クラスの管理
+    statusInd.classList.remove('state-relay', 'state-monitor', 'state-mixed', 'state-connected');
+    
+    if (isVideoRelayConnected && isVideoMonitorActive) {
+        statusInd.classList.add('state-mixed');
+    } else if (isVideoRelayConnected) {
+        statusInd.classList.add('state-relay');
+    } else if (isVideoMonitorActive) {
+        statusInd.classList.add('state-monitor');
+    } else {
+        statusInd.classList.add('state-connected');
+    }
+
+    // いずれかの連携が有効ならタイマー等を管理
     if (isVideoRelayConnected || isVideoMonitorActive) {
-        statusInd.classList.add('relay-connected');
+        statusInd.classList.add('relay-connected'); // 既存の互換性用
     } else {
         statusInd.classList.remove('relay-connected');
-        // 両方切断された時はタイマー停止してTRACKPADに戻す
         clearInterval(videoTimeInterval);
         videoTimeInterval = null;
         const tl = document.getElementById('trackpad-label');

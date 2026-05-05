@@ -19,8 +19,13 @@
             --accent-color: #007aff;
             --text-color: #ffffff;
             --border-color: #333;
-            --server-connected-color: #0f0;    /* サーバー接続時の色 */
-            --relay-connected-color: #00ffff;  /* リレー接続時の色（後から自由に変更可能です） */
+            
+            /* サーバーから動的に上書きされる変数（初期値） */
+            --color-none: #666;
+            --color-connected: #0f0;
+            --color-relay: #00ffff;
+            --color-monitor: #ffaa00;
+            --color-mixed: #ff00ff;
         }
 
         * {
@@ -322,9 +327,21 @@
             box-shadow: 0 0 5px var(--server-connected-color);
         }
 
-        .status.relay-connected {
-            background-color: var(--relay-connected-color) !important;
-            box-shadow: 0 0 8px var(--relay-connected-color) !important;
+        .status.state-connected {
+            background-color: var(--color-connected) !important;
+            box-shadow: 0 0 8px var(--color-connected) !important;
+        }
+        .status.state-relay {
+            background-color: var(--color-relay) !important;
+            box-shadow: 0 0 8px var(--color-relay) !important;
+        }
+        .status.state-monitor {
+            background-color: var(--color-monitor) !important;
+            box-shadow: 0 0 8px var(--color-monitor) !important;
+        }
+        .status.state-mixed {
+            background-color: var(--color-mixed) !important;
+            box-shadow: 0 0 10px var(--color-mixed) !important;
         }
 
         /* --- オフライン・オーバーレイ表示 --- */

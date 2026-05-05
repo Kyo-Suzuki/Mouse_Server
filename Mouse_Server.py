@@ -210,13 +210,15 @@ VERSION = load_version()
 SCROLL_MULTIPLIER = 3
 SCROLL_CLAMP_MAX = 60
 
-# アイコン色設定（状況に応じて簡単に変更可能）
-ICON_COLORS = {
-    'none': '#cbd5e0',       # 接続なし（グレー）
-    'controller': '#007bff', # 操作接続のみ（青）
-    'relay': '#48c0b0',      # 中継接続のみ（緑）
-    'mixed': '#ff9f43',      # 混在（オレンジ）
+# カラーテーマ設定（サーバー・iPhone共通）
+COLOR_THEME = {
+    'none': '#666666',       # 待機中
+    'controller': '#00ff00', # 接続中（緑）
+    'relay': '#00ffff',      # ブラウザリレー（シアン）
+    'monitor': '#ffaa00',    # アプリ監視（オレンジ）
+    'mixed': '#ff00ff',      # 混在（マゼンタ）
 }
+
 
 def is_admin():
     try:
@@ -581,7 +583,8 @@ class ServerManager(QObject):
             'clients': len(self.connected_ips), 
             'version': VERSION,
             'video_relay_connected': is_relay,
-            'video_monitor_active': is_monitor
+            'video_monitor_active': is_monitor,
+            'theme': COLOR_THEME  # カラーテーマを送信
         }
 
         # 状態が変化した場合はログに出力（Monitor）
@@ -1394,7 +1397,7 @@ class MainWindow(QMainWindow):
         self.client_list.setText("\n".join(lines))
 
     def update_tray_icon(self, state):
-        color_code = ICON_COLORS.get(state, ICON_COLORS['none'])
+        color_code = COLOR_THEME.get(state, COLOR_THEME['none'])
         pixmap = QPixmap(32, 32)
         pixmap.fill(QColor(color_code))
         self.tray_icon.setIcon(QIcon(pixmap))

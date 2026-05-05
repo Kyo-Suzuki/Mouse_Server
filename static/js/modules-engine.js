@@ -234,9 +234,79 @@ function setupButton(btn, onClick, options = {}) {
     let repeatInterval = null;
     let startX = 0, startY = 0;
 
+    if (options.holdKey) {
+        let isLocked = false;
+
+        const applyHoldKeyStyle = () => {
+            btn.style.transform = '';
+            if (isLocked) {
+                btn.style.filter = `brightness(1.8)`;
+                btn.style.boxShadow = `inset 0 0 10px rgba(0,0,0,0.5), 0 0 5px rgba(255,255,255,0.5)`;
+            } else {
+                btn.style.filter = '';
+                btn.style.boxShadow = '';
+            }
+        };
+
+        const cancelHoldKeyTouch = () => {
+            touchStarted = false;
+            btn.style.transform = '';
+            applyHoldKeyStyle();
+        };
+
+        btn.addEventListener('touchstart', (e) => {
+            touchStarted = true;
+            const t = e.touches[0];
+            startX = t.clientX;
+            startY = t.clientY;
+            btn.style.transform = `scale(${ENGINE_CONFIG.ACTIVE_SCALE})`;
+            window.ACTIVE_BUTTON_CANCELS.push(cancelHoldKeyTouch);
+        });
+        btn.addEventListener('touchmove', (e) => {
+            if (!touchStarted) return;
+            const t = e.touches[0];
+            const dx = Math.abs(t.clientX - startX);
+            const dy = Math.abs(t.clientY - startY);
+            const rect = btn.getBoundingClientRect();
+            const inside = (
+                t.clientX >= rect.left && t.clientX <= rect.right &&
+                t.clientY >= rect.top && t.clientY <= rect.bottom
+            );
+
+            if (dx > ENGINE_CONFIG.SWIPE_THRESHOLD || dy > ENGINE_CONFIG.SWIPE_THRESHOLD || !inside) {
+                cancelHoldKeyTouch();
+            }
+        });
+        btn.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            if (!touchStarted) return;
+            isLocked = !isLocked;
+            if (isLocked) {
+                options.socket.emit('key_down', { key: options.holdKey });
+            } else {
+                options.socket.emit('key_up', { key: options.holdKey });
+            }
+            touchStarted = false;
+            applyHoldKeyStyle();
+        });
+        btn.addEventListener('touchcancel', () => { cancelHoldKeyTouch(); });
+        return;
+    }
+
     // --- トグル（ホールド）キー用の専用処理 ---
     if (options.isToggle) {
         let isToggled = false;
+        const applyToggleStyle = () => {
+            btn.style.transform = '';
+            if (isToggled) {
+                btn.style.filter = `brightness(1.8)`;
+                btn.style.boxShadow = `inset 0 0 10px rgba(0,0,0,0.5), 0 0 5px rgba(255,255,255,0.5)`;
+            } else {
+                btn.style.filter = '';
+                btn.style.boxShadow = '';
+            }
+        };
+
         btn.addEventListener('touchstart', (e) => {
             touchStarted = true;
             btn.style.transform = `scale(${ENGINE_CONFIG.ACTIVE_SCALE})`;
@@ -245,16 +315,12 @@ function setupButton(btn, onClick, options = {}) {
             e.preventDefault();
             if (!touchStarted) return;
             isToggled = !isToggled;
-            btn.style.transform = '';
             if (isToggled) {
-                btn.style.filter = `brightness(1.8)`;
-                btn.style.boxShadow = `inset 0 0 10px rgba(0,0,0,0.5), 0 0 5px rgba(255,255,255,0.5)`;
                 if (options.onToggleOn) options.onToggleOn();
             } else {
-                btn.style.filter = '';
-                btn.style.boxShadow = '';
                 if (options.onToggleOff) options.onToggleOff();
             }
+            applyToggleStyle();
             touchStarted = false;
         });
         btn.addEventListener('touchcancel', () => { touchStarted = false; btn.style.transform = ''; });
@@ -340,7 +406,7 @@ function createButton(label, onClick, options = {}) {
     btn.innerHTML = label;
 
     // スタイルとオプションを分離
-    const { bg, disableLongPress, isToggle, onToggleOn, onToggleOff, ...style } = options;
+    const { bg, disableLongPress, holdKey, isToggle, onToggleOn, onToggleOff, ...style } = options;
 
     if (bg) {
         btn.style.backgroundColor = bg;
@@ -349,7 +415,7 @@ function createButton(label, onClick, options = {}) {
     // 全スタイル適用 (gridRow, gridColumn, fontSize等)
     Object.assign(btn.style, style);
 
-    setupButton(btn, onClick, { disableLongPress, isToggle, onToggleOn, onToggleOff });
+    setupButton(btn, onClick, { disableLongPress, holdKey, isToggle, onToggleOn, onToggleOff, socket });
     return btn;
 }
 

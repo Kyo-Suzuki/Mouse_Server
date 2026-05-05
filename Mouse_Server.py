@@ -525,10 +525,11 @@ class ServerManager(QObject):
         
         # --- モニター中のアプリをデバイスリストに疑似追加 ---
         if self.active_app and "potplayer" in self.active_app.lower():
+            start_time = getattr(self, '_monitor_start_time', '')
             clients.append({
                 'ip': self.active_app,
                 'info': 'monitor',
-                'time': ''
+                'time': start_time
             })
             
         self.clients_updated.emit(clients)
@@ -561,11 +562,15 @@ class ServerManager(QObject):
 
         # 状態が変化した場合はログに出力（Monitor）
         if not hasattr(self, '_last_monitor_state'): self._last_monitor_state = False
+        if not hasattr(self, '_last_monitor_app'): self._last_monitor_app = "PotPlayer"
+        
         if is_monitor != self._last_monitor_state:
-            # ログフォーマットの統一: 接続: アプリ名 [monitor] / 切断: アプリ名 [monitor]
             action_str = "接続" if is_monitor else "切断"
-            app_name = self.active_app if is_monitor else "PotPlayer"
-            self.log_msg.emit(f"{action_str}: {app_name} [monitor]")
+            if is_monitor:
+                self._last_monitor_app = self.active_app
+                self._monitor_start_time = time.strftime('%H:%M:%S')
+            
+            self.log_msg.emit(f"{action_str}: {self._last_monitor_app} [monitor]")
             self._last_monitor_state = is_monitor
             # モニター状態が変わったのでUIリストを更新
             self.update_ui_clients()

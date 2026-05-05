@@ -227,21 +227,18 @@ def is_admin():
 # ==========================================
 # 例外機能: PotPlayer 連携モジュール (安全・隔離設計)
 # ==========================================
-def get_potplayer_time(hwnd):
-    """
-    PotPlayerがアクティブな場合のみ、Win32 API (WM_USER) を用いて現在時間を取得する。
-    本サーバーの汎用処理からは完全に隔離し、失敗しても一切影響を与えない設計とする。
-    戻り値: (currentTime(ms), duration(ms), isPlaying(bool)) または None
-    """
+# ==========================================
+# ビデオモニター・プラグイン（ハンドラ定義）
+# ==========================================
+
+def handle_potplayer_monitor():
+    """PotPlayer用のデータ取得ハンドラ"""
     try:
         # クラス名 'PotPlayer64' または 'PotPlayer' のウィンドウを探す
         hwnd_target = ctypes.windll.user32.FindWindowW("PotPlayer64", None)
         if not hwnd_target:
             hwnd_target = ctypes.windll.user32.FindWindowW("PotPlayer", None)
-            
-        if not hwnd_target:
-            hwnd_target = hwnd # フォールバックとしてフォアグラウンドウィンドウを試す
-
+        
         if not hwnd_target:
             return None
 
@@ -260,6 +257,33 @@ def get_potplayer_time(hwnd):
         return (current_time_ms, total_time_ms, is_playing)
     except Exception:
         return None
+
+# モニター対象アプリのレジストリ
+# キー: プロセス名のキーワード (小文字)
+# 値: データ取得用関数
+VIDEO_MONITOR_REGISTRY = {
+    "potplayer": handle_potplayer_monitor,
+    # "***player": handle_***player_monitor, # 将来の追加イメージ
+}
+
+def get_monitor_data(app_name):
+    """アクティブなアプリ名に基づいて適切なモニターハンドラを実行しデータを取得する"""
+    if not app_name:
+        return None
+    
+    app_lower = app_name.lower()
+    for key, handler in VIDEO_MONITOR_REGISTRY.items():
+        if key in app_lower:
+            return handler()
+    return None
+
+def is_monitor_target(app_name):
+    """アプリ名がモニター対象のリストに含まれているか確認する"""
+    if not app_name:
+        return False
+    app_lower = app_name.lower()
+    return any(key in app_lower for key in VIDEO_MONITOR_REGISTRY)
+
 
 # ==========================================
 # サーバー管理クラス
@@ -428,7 +452,8 @@ class ServerManager(QObject):
                     # 最大2秒間、メディアが読み込まれるまでリトライ
                     for _ in range(20):
                         time.sleep(0.1)
-                        pot_data = get_potplayer_time(None)
+                        # プラグイン経由で現在のアプリに適したデータを取得
+                        pot_data = get_monitor_data(self.active_app)
                         if pot_data:
                             c, t, p = pot_data
                             # -1 (メディアなし) でない、かつ時間が取れている場合に送信
@@ -541,9 +566,8 @@ class ServerManager(QObject):
 
     def get_video_status(self):
         is_relay = False
-        is_monitor = False
-        if self.active_app and "potplayer" in self.active_app.lower():
-            is_monitor = True
+        # レジストリに登録されたアプリがアクティブかどうか
+        is_monitor = is_monitor_target(self.active_app)
         for client in self.connected_ips.values():
             if client['info'] == 'relay:video':
                 is_relay = True
@@ -808,19 +832,17 @@ class MainWindow(QMainWindow):
                 # アクティブアプリが変わったことで PotPlayer (ローカルリレー) の状態が変わった可能性があるのでステータスを送信
                 self.server.broadcast_monitor_status(cached_monitor_count)
 
-                # --- 例外機能: PotPlayer 時間同期（切り替え時の1回だけ送信） ---
-                # broadcast_monitor_status の後に遅延送信することで、iPhone側が
-                # isVideoRelayConnected=true をセットしてから受け取れるようにする
-                if "potplayer" in app_name.lower():
+                # --- 例外機能: ビデオモニター 時間同期（切り替え時の1回だけ送信） ---
+                if is_monitor_target(app_name):
                     try:
                         import threading
-                        def _initial_pot_sync():
+                        def _initial_monitor_sync():
                             # 最大3秒間、メディアが読み込まれるまでリトライ
                             for _ in range(30):
                                 time.sleep(0.1)
-                                pot_data = get_potplayer_time(None)
-                                if pot_data:
-                                    c, t, p = pot_data
+                                monitor_data = get_monitor_data(app_name)
+                                if monitor_data:
+                                    c, t, p = monitor_data
                                     # メディアが読み込まれていれば送信
                                     if t > 0:
                                         self.server.socketio.emit('relay', {
@@ -831,7 +853,7 @@ class MainWindow(QMainWindow):
                                             'playbackRate': 1.0
                                         })
                                         break
-                        threading.Thread(target=_initial_pot_sync, daemon=True).start()
+                        threading.Thread(target=_initial_monitor_sync, daemon=True).start()
                     except Exception:
                         pass
 

@@ -59,6 +59,7 @@ socket.on('disconnect', () => {
 });
 
 let isVideoRelayConnected = false;
+let isVideoMonitorActive = false;
 let videoTimeInterval = null;
 let _videoBaseTime = 0;    // 受信した currentTime（秒）
 let _videoReceivedAt = 0;  // 受信した瞬間の Date.now()
@@ -95,21 +96,26 @@ socket.on('server_status', (data) => {
     }
     if (data.video_relay_connected !== undefined) {
         isVideoRelayConnected = data.video_relay_connected;
-        if (isVideoRelayConnected) {
-            statusInd.classList.add('relay-connected');
-        } else {
-            statusInd.classList.remove('relay-connected');
-            // リレーが切断された時はタイマー停止してTRACKPADに戻す
-            clearInterval(videoTimeInterval);
-            videoTimeInterval = null;
-            const tl = document.getElementById('trackpad-label');
-            if (tl) tl.innerText = 'TRACKPAD';
-        }
+    }
+    if (data.video_monitor_active !== undefined) {
+        isVideoMonitorActive = data.video_monitor_active;
+    }
+
+    // いずれかが有効ならインジケーターをON（色は後ほど分離）
+    if (isVideoRelayConnected || isVideoMonitorActive) {
+        statusInd.classList.add('relay-connected');
+    } else {
+        statusInd.classList.remove('relay-connected');
+        // 両方切断された時はタイマー停止してTRACKPADに戻す
+        clearInterval(videoTimeInterval);
+        videoTimeInterval = null;
+        const tl = document.getElementById('trackpad-label');
+        if (tl) tl.innerText = 'TRACKPAD';
     }
 });
 
 socket.on('relay', (data) => {
-    if (data.type === 'video_time_update' && isVideoRelayConnected) {
+    if (data.type === 'video_time_update' && (isVideoRelayConnected || isVideoMonitorActive)) {
         clearInterval(videoTimeInterval);
         videoTimeInterval = null;
 

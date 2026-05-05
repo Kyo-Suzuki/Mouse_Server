@@ -522,6 +522,15 @@ class ServerManager(QObject):
 
     def update_ui_clients(self):
         clients = list(self.connected_ips.values())
+        
+        # --- モニター中のアプリをデバイスリストに疑似追加 ---
+        if self.active_app and "potplayer" in self.active_app.lower():
+            clients.append({
+                'ip': self.active_app,
+                'info': 'monitor',
+                'time': ''
+            })
+            
         self.clients_updated.emit(clients)
         if callable(self.client_count_changed):
             try:
@@ -553,9 +562,13 @@ class ServerManager(QObject):
         # 状態が変化した場合はログに出力（Monitor）
         if not hasattr(self, '_last_monitor_state'): self._last_monitor_state = False
         if is_monitor != self._last_monitor_state:
-            state_str = "有効" if is_monitor else "無効"
-            self.log_msg.emit(f"ビデオモニター (PotPlayer): {state_str}")
+            # ログフォーマットの統一: 接続: アプリ名 [monitor] / 切断: アプリ名 [monitor]
+            action_str = "接続" if is_monitor else "切断"
+            app_name = self.active_app if is_monitor else "PotPlayer"
+            self.log_msg.emit(f"{action_str}: {app_name} [monitor]")
             self._last_monitor_state = is_monitor
+            # モニター状態が変わったのでUIリストを更新
+            self.update_ui_clients()
 
         try:
             if sid:
@@ -945,7 +958,7 @@ class MainWindow(QMainWindow):
         client_card.setObjectName("card")
         client_layout = QVBoxLayout(client_card)
         
-        client_title = QLabel("接続中のデバイス")
+        client_title = QLabel("接続/監視中のデバイス")
         client_title.setStyleSheet("font-weight: bold; color: #4a5568;")
         client_layout.addWidget(client_title)
 

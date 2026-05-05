@@ -248,7 +248,7 @@ def get_potplayer_time(hwnd):
         WM_USER = 0x0400
         POT_GET_CURRENT_TIME = 0x5004
         POT_GET_TOTAL_TIME = 0x5002
-        POT_GET_STATUS = 0x5000  # 状態取得 (1: 停止, 2: 再生中, 3: 一時停止) 
+        POT_GET_STATUS = 0x5006  # 状態取得（-1: なし, 1: 停止/一時停止, 2: 再生中）
 
         # SendMessageW(hwnd, msg, wParam, lParam)
         current_time_ms = ctypes.windll.user32.SendMessageW(hwnd_target, WM_USER, POT_GET_CURRENT_TIME, 0)
@@ -417,6 +417,33 @@ class ServerManager(QObject):
                     self.log_msg.emit(f"テキスト貼り付け: {text[:20]}...")
             except: pass
 
+        def _sync_potplayer_after_key():
+            """PotPlayerアクティブ時にキー操作後の状態を遅延取得してiPhoneに送信する共通関数"""
+            if not (self.active_app and 'potplayer' in self.active_app.lower()):
+                return
+            try:
+                import threading
+                def _do_sync():
+                    # 最大2秒間、メディアが読み込まれるまでリトライ
+                    for _ in range(20):
+                        time.sleep(0.1)
+                        pot_data = get_potplayer_time(None)
+                        if pot_data:
+                            c, t, p = pot_data
+                            # -1 (メディアなし) でない、かつ時間が取れている場合に送信
+                            if t > 0:
+                                self.socketio.emit('relay', {
+                                    'type': 'video_time_update',
+                                    'currentTime': c / 1000.0,
+                                    'duration': t / 1000.0,
+                                    'isPlaying': p,
+                                    'playbackRate': 1.0
+                                })
+                                break
+                threading.Thread(target=_do_sync, daemon=True).start()
+            except Exception:
+                pass
+
         @self.socketio.on('key')
         def handle_key(data):
             try:
@@ -424,6 +451,7 @@ class ServerManager(QObject):
                 if key:
                     if '+' in key: pyautogui.hotkey(*key.split('+'))
                     else: pyautogui.press(key)
+                    _sync_potplayer_after_key()
             except: pass
 
         @self.socketio.on('key_down')
@@ -452,7 +480,7 @@ class ServerManager(QObject):
                 target = data.get(self.active_app)
                 if not target:
                     target = data.get("default")
-                
+
                 if not target: return
 
                 # 2. 命令の種類に応じて実行
@@ -462,6 +490,7 @@ class ServerManager(QObject):
                     if key:
                         if '+' in key: pyautogui.hotkey(*key.split('+'))
                         else: pyautogui.press(key)
+                        _sync_potplayer_after_key()  # PotPlayerアクティブ時のみ時間を後持ち反映
                 elif action_type == "relay":
                     # relay の場合は _type 以外のデータを全クライアントに配信
                     relay_data = target.copy()
@@ -734,23 +763,6 @@ class MainWindow(QMainWindow):
             # サーバー側（ServerManager）にも現在のアプリ名を同期
             self.server.active_app = app_name
             
-            # --- 例外機能: PotPlayer 時間同期 ---
-            try:
-                if "potplayer" in app_name.lower():
-                    pot_data = get_potplayer_time(hwnd)
-                    if pot_data:
-                        current_ms, total_ms, is_playing = pot_data
-                        # UI側は秒単位を期待しているため変換
-                        self.server.socketio.emit('relay', {
-                            'type': 'video_time_update',
-                            'currentTime': current_ms / 1000.0,
-                            'duration': total_ms / 1000.0,
-                            'isPlaying': is_playing,
-                            'playbackRate': 1.0
-                        })
-            except Exception:
-                pass
-            
             # --- ログ記録等の条件チェック ---
             # アプリ名が前回と違う場合
             if app_name != self.last_app:
@@ -763,6 +775,33 @@ class MainWindow(QMainWindow):
                 self.last_app = app_name
                 # アクティブアプリが変わったことで PotPlayer (ローカルリレー) の状態が変わった可能性があるのでステータスを送信
                 self.server.broadcast_monitor_status(cached_monitor_count)
+
+                # --- 例外機能: PotPlayer 時間同期（切り替え時の1回だけ送信） ---
+                # broadcast_monitor_status の後に遅延送信することで、iPhone側が
+                # isVideoRelayConnected=true をセットしてから受け取れるようにする
+                if "potplayer" in app_name.lower():
+                    try:
+                        import threading
+                        def _initial_pot_sync():
+                            # 最大3秒間、メディアが読み込まれるまでリトライ
+                            for _ in range(30):
+                                time.sleep(0.1)
+                                pot_data = get_potplayer_time(None)
+                                if pot_data:
+                                    c, t, p = pot_data
+                                    # メディアが読み込まれていれば送信
+                                    if t > 0:
+                                        self.server.socketio.emit('relay', {
+                                            'type': 'video_time_update',
+                                            'currentTime': c / 1000.0,
+                                            'duration': t / 1000.0,
+                                            'isPlaying': p,
+                                            'playbackRate': 1.0
+                                        })
+                                        break
+                        threading.Thread(target=_initial_pot_sync, daemon=True).start()
+                    except Exception:
+                        pass
 
         except Exception:
             if hasattr(self, 'current_app_exe_label'):

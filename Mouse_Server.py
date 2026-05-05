@@ -347,7 +347,8 @@ class ServerManager(QObject):
             else:
                 self.broadcast_monitor_status(cached_monitor_count, sid=request.sid)
                 # コントローラー再接続時、relay:videoが繋がっていれば現在時間を取得依頼する
-                if self.has_video_relay():
+                is_relay, is_monitor = self.get_video_status()
+                if is_relay or is_monitor:
                     self.socketio.emit('request_video_status', {})
 
         @self.socketio.on('disconnect')
@@ -528,21 +529,34 @@ class ServerManager(QObject):
             except:
                 pass
 
-    def has_video_relay(self):
+    def get_video_status(self):
+        is_relay = False
+        is_monitor = False
         if self.active_app and "potplayer" in self.active_app.lower():
-            return True
+            is_monitor = True
         for client in self.connected_ips.values():
             if client['info'] == 'relay:video':
-                return True
-        return False
+                is_relay = True
+                break
+        return is_relay, is_monitor
 
     def broadcast_monitor_status(self, count, sid=None):
+        is_relay, is_monitor = self.get_video_status()
         payload = {
             'monitors': int(count), 
             'clients': len(self.connected_ips), 
             'version': VERSION,
-            'video_relay_connected': self.has_video_relay()
+            'video_relay_connected': is_relay,
+            'video_monitor_active': is_monitor
         }
+
+        # 状態が変化した場合はログに出力（Monitor）
+        if not hasattr(self, '_last_monitor_state'): self._last_monitor_state = False
+        if is_monitor != self._last_monitor_state:
+            state_str = "有効" if is_monitor else "無効"
+            self.log_msg.emit(f"ビデオモニター (PotPlayer): {state_str}")
+            self._last_monitor_state = is_monitor
+
         try:
             if sid:
                 self.socketio.emit('server_status', payload, to=sid)

@@ -227,7 +227,7 @@ def is_admin():
 # ==========================================
 # 例外機能: PotPlayer 連携モジュール (安全・隔離設計)
 # ==========================================
-def get_potplayer_time():
+def get_potplayer_time(hwnd):
     """
     PotPlayerがアクティブな場合のみ、Win32 API (WM_USER) を用いて現在時間を取得する。
     本サーバーの汎用処理からは完全に隔離し、失敗しても一切影響を与えない設計とする。
@@ -235,11 +235,14 @@ def get_potplayer_time():
     """
     try:
         # クラス名 'PotPlayer64' または 'PotPlayer' のウィンドウを探す
-        hwnd = ctypes.windll.user32.FindWindowW("PotPlayer64", None)
-        if not hwnd:
-            hwnd = ctypes.windll.user32.FindWindowW("PotPlayer", None)
+        hwnd_target = ctypes.windll.user32.FindWindowW("PotPlayer64", None)
+        if not hwnd_target:
+            hwnd_target = ctypes.windll.user32.FindWindowW("PotPlayer", None)
             
-        if not hwnd:
+        if not hwnd_target:
+            hwnd_target = hwnd # フォールバックとしてフォアグラウンドウィンドウを試す
+
+        if not hwnd_target:
             return None
 
         WM_USER = 0x0400
@@ -248,9 +251,9 @@ def get_potplayer_time():
         POT_GET_STATUS = 0x5000  # 状態取得 (1: 停止, 2: 再生中, 3: 一時停止) 
 
         # SendMessageW(hwnd, msg, wParam, lParam)
-        current_time_ms = ctypes.windll.user32.SendMessageW(hwnd, WM_USER, POT_GET_CURRENT_TIME, 0)
-        total_time_ms = ctypes.windll.user32.SendMessageW(hwnd, WM_USER, POT_GET_TOTAL_TIME, 0)
-        status = ctypes.windll.user32.SendMessageW(hwnd, WM_USER, POT_GET_STATUS, 0)
+        current_time_ms = ctypes.windll.user32.SendMessageW(hwnd_target, WM_USER, POT_GET_CURRENT_TIME, 0)
+        total_time_ms = ctypes.windll.user32.SendMessageW(hwnd_target, WM_USER, POT_GET_TOTAL_TIME, 0)
+        status = ctypes.windll.user32.SendMessageW(hwnd_target, WM_USER, POT_GET_STATUS, 0)
         
         is_playing = (status == 2)
 
@@ -497,6 +500,8 @@ class ServerManager(QObject):
                 pass
 
     def has_video_relay(self):
+        if self.active_app and "potplayer" in self.active_app.lower():
+            return True
         for client in self.connected_ips.values():
             if client['info'] == 'relay:video':
                 return True
@@ -732,7 +737,7 @@ class MainWindow(QMainWindow):
             # --- 例外機能: PotPlayer 時間同期 ---
             try:
                 if "potplayer" in app_name.lower():
-                    pot_data = get_potplayer_time()
+                    pot_data = get_potplayer_time(hwnd)
                     if pot_data:
                         current_ms, total_ms, is_playing = pot_data
                         # UI側は秒単位を期待しているため変換
@@ -746,18 +751,18 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
             
-            # --- ログ記録の条件チェック ---
-            # 1. アプリ名が前回と違う
-            # 2. 「ログを記録する」チェックボックスがON
+            # --- ログ記録等の条件チェック ---
+            # アプリ名が前回と違う場合
             if app_name != self.last_app:
                 if hasattr(self, 'app_log_checkbox') and self.app_log_checkbox.isChecked():
                     timestamp = time.strftime("%H:%M:%S")
                     msg = f"[{timestamp}] {app_name}"
-                    # 先頭に挿入
                     cursor = self.app_log.textCursor()
                     cursor.movePosition(QTextCursor.Start)
                     cursor.insertText(msg + "\n")
                 self.last_app = app_name
+                # アクティブアプリが変わったことで PotPlayer (ローカルリレー) の状態が変わった可能性があるのでステータスを送信
+                self.server.broadcast_monitor_status(cached_monitor_count)
 
         except Exception:
             if hasattr(self, 'current_app_exe_label'):

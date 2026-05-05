@@ -1380,12 +1380,20 @@ class MainWindow(QMainWindow):
         # 接続状況に応じたアイコン色の更新
         types = [c['info'] for c in clients]
         has_controller = 'controller' in types
-        has_relay = any(t.startswith('relay') for t in types)
         
-        if has_controller and has_relay: self.update_tray_icon('mixed')
-        elif has_controller: self.update_tray_icon('controller')
-        elif has_relay: self.update_tray_icon('relay')
-        else: self.update_tray_icon('none')
+        # リレーまたはモニターのいずれかがあるか確認
+        is_relay, is_monitor = self.server.get_video_status()
+        has_video = is_relay or is_monitor
+        
+        if has_controller and has_video: 
+            self.update_tray_icon('mixed')
+        elif has_video: 
+            # ビデオ連携はあるがコントローラーがない場合（通常は起きないが念のため）
+            self.update_tray_icon('relay' if is_relay else 'monitor')
+        elif has_controller: 
+            self.update_tray_icon('controller')
+        else: 
+            self.update_tray_icon('none')
 
         if not clients:
             self.client_list.setText("なし")

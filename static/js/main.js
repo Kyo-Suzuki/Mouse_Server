@@ -111,18 +111,18 @@ socket.on('server_status', (data) => {
     // 状態クラスの管理
     statusInd.classList.remove('state-relay', 'state-monitor', 'state-mixed', 'state-connected');
     
-    if (isVideoRelayConnected && isVideoMonitorActive) {
+    const hasVideo = isVideoRelayConnected || isVideoMonitorActive;
+
+    if (hasVideo) {
+        // ビデオ連携がある ＝ iPhone（コントローラー）とビデオの「混合」状態
         statusInd.classList.add('state-mixed');
-    } else if (isVideoRelayConnected) {
-        statusInd.classList.add('state-relay');
-    } else if (isVideoMonitorActive) {
-        statusInd.classList.add('state-monitor');
     } else {
+        // 通常のコントローラー接続状態
         statusInd.classList.add('state-connected');
     }
 
     // いずれかの連携が有効ならタイマー等を管理
-    if (isVideoRelayConnected || isVideoMonitorActive) {
+    if (hasVideo) {
         statusInd.classList.add('relay-connected'); // 既存の互換性用
     } else {
         statusInd.classList.remove('relay-connected');

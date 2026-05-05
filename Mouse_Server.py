@@ -1237,6 +1237,11 @@ class MainWindow(QMainWindow):
         self.update_tray_icon('none')
         
         tray_menu = QMenu()
+        version_action = QAction(f"Mouse Server v{VERSION}", self)
+        version_action.setEnabled(False)
+        tray_menu.addAction(version_action)
+        tray_menu.addSeparator()
+
         show_action = QAction("表示", self)
         show_action.triggered.connect(self.show)
         exit_action = QAction("終了", self)

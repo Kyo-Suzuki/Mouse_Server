@@ -125,17 +125,32 @@ def load_version():
 TASK_NAME = "MouseServer_AutoStart"
 
 def is_task_registered():
-    """タスクスケジューラに自動起動タスクが登録済みかどうかを確認する"""
+    """タスクスケジューラに自動起動タスクが登録済みかどうかを確認する。
+    登録済みの場合は設定されている実行パスを返し、未登録ならFalseを返す"""
     try:
         startupinfo = subprocess.STARTUPINFO()
         startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         startupinfo.wShowWindow = 0
+        # タスクの詳細をXMLで取得して実行パスを確認する
         result = subprocess.run(
-            ['schtasks', '/Query', '/TN', TASK_NAME, '/FO', 'LIST'],
+            ['schtasks', '/Query', '/TN', TASK_NAME, '/XML'],
             capture_output=True, text=True, startupinfo=startupinfo,
             creationflags=subprocess.CREATE_NO_WINDOW
         )
-        return result.returncode == 0
+        if result.returncode == 0:
+            import xml.etree.ElementTree as ET
+            try:
+                root = ET.fromstring(result.stdout)
+                # XMLの名前空間対応
+                ns = {'ts': 'http://schemas.microsoft.com/windows/2004/02/mit/task'}
+                command = root.find('.//ts:Exec/ts:Command', ns)
+                if command is not None:
+                    # 前後のクォートを取り除く
+                    return command.text.strip('"')
+                return True
+            except:
+                return True
+        return False
     except Exception:
         return False
 
@@ -208,6 +223,40 @@ def is_admin():
         return ctypes.windll.shell32.IsUserAnAdmin() != 0
     except:
         return False
+
+# ==========================================
+# 例外機能: PotPlayer 連携モジュール (安全・隔離設計)
+# ==========================================
+def get_potplayer_time():
+    """
+    PotPlayerがアクティブな場合のみ、Win32 API (WM_USER) を用いて現在時間を取得する。
+    本サーバーの汎用処理からは完全に隔離し、失敗しても一切影響を与えない設計とする。
+    戻り値: (currentTime(ms), duration(ms), isPlaying(bool)) または None
+    """
+    try:
+        # クラス名 'PotPlayer64' または 'PotPlayer' のウィンドウを探す
+        hwnd = ctypes.windll.user32.FindWindowW("PotPlayer64", None)
+        if not hwnd:
+            hwnd = ctypes.windll.user32.FindWindowW("PotPlayer", None)
+            
+        if not hwnd:
+            return None
+
+        WM_USER = 0x0400
+        POT_GET_CURRENT_TIME = 0x5004
+        POT_GET_TOTAL_TIME = 0x5002
+        POT_GET_STATUS = 0x5000  # 状態取得 (1: 停止, 2: 再生中, 3: 一時停止) 
+
+        # SendMessageW(hwnd, msg, wParam, lParam)
+        current_time_ms = ctypes.windll.user32.SendMessageW(hwnd, WM_USER, POT_GET_CURRENT_TIME, 0)
+        total_time_ms = ctypes.windll.user32.SendMessageW(hwnd, WM_USER, POT_GET_TOTAL_TIME, 0)
+        status = ctypes.windll.user32.SendMessageW(hwnd, WM_USER, POT_GET_STATUS, 0)
+        
+        is_playing = (status == 2)
+
+        return (current_time_ms, total_time_ms, is_playing)
+    except Exception:
+        return None
 
 # ==========================================
 # サーバー管理クラス
@@ -372,6 +421,20 @@ class ServerManager(QObject):
                 if key:
                     if '+' in key: pyautogui.hotkey(*key.split('+'))
                     else: pyautogui.press(key)
+            except: pass
+
+        @self.socketio.on('key_down')
+        def handle_key_down(data):
+            try:
+                key = data.get('key', '')
+                if key: pyautogui.keyDown(key)
+            except: pass
+
+        @self.socketio.on('key_up')
+        def handle_key_up(data):
+            try:
+                key = data.get('key', '')
+                if key: pyautogui.keyUp(key)
             except: pass
 
         @self.socketio.on('relay')
@@ -588,11 +651,21 @@ class MainWindow(QMainWindow):
         self.server.client_count_changed = self.on_client_count_changed
         self.server.request_monitor_refresh = self.request_monitor_refresh
         
-        # 登録フラグがFalseまたは存在しない場合のみ登録処理を実行
+        # 登録フラグがFalseまたは存在しない場合のみファイアウォール登録処理を実行
         if not self.config.get("firewall_registered", False):
             if register_self_to_firewall(log_callback=lambda msg: self.server.log_msg.emit(msg)):
                 self.config["firewall_registered"] = True
                 save_config(self.config)
+
+        # スタートアップタスクが登録済みの場合、パスが変わっていれば再登録する
+        if getattr(sys, 'frozen', False):
+            registered_path = is_task_registered()
+            if registered_path:
+                current_path = os.path.abspath(sys.executable)
+                if isinstance(registered_path, str) and registered_path.lower() != current_path.lower():
+                    self.server.log_msg.emit("実行パスの変更を検知。自動起動タスクを更新します。")
+                    unregister_startup_task()
+                    register_startup_task(log_callback=lambda msg: self.server.log_msg.emit(msg))
 
         self.setWindowTitle("Mouse Server")
         self.setMinimumSize(450, 650)
@@ -655,6 +728,23 @@ class MainWindow(QMainWindow):
             
             # サーバー側（ServerManager）にも現在のアプリ名を同期
             self.server.active_app = app_name
+            
+            # --- 例外機能: PotPlayer 時間同期 ---
+            try:
+                if "potplayer" in app_name.lower():
+                    pot_data = get_potplayer_time()
+                    if pot_data:
+                        current_ms, total_ms, is_playing = pot_data
+                        # UI側は秒単位を期待しているため変換
+                        self.server.socketio.emit('relay', {
+                            'type': 'video_time_update',
+                            'currentTime': current_ms / 1000.0,
+                            'duration': total_ms / 1000.0,
+                            'isPlaying': is_playing,
+                            'playbackRate': 1.0
+                        })
+            except Exception:
+                pass
             
             # --- ログ記録の条件チェック ---
             # 1. アプリ名が前回と違う

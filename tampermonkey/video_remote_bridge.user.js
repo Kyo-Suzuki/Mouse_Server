@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         Mouse Server - Universal Remote Bridge
+// @name         Mouse Server [Browser Bridge]
 // @namespace    http://tampermonkey.net/
-// @version      0.17.12
+// @version      0.18.0
 // @description  Mouse ServerのリモコンからブラウザをJS操作で制御する汎用ブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*.youtube.com/*
@@ -269,6 +269,21 @@
         v.addEventListener('seeked', sendVideoTime);
         v.addEventListener('ratechange', sendVideoTime);
         v.addEventListener('volumechange', sendVideoVolume);
+
+        // --- バッファリング対応 ---
+        v.addEventListener('waiting', () => {
+            if (!socket || !v) return;
+            // バッファリング中は UI 側に停止状態（isPlaying: false）として伝えることで独自進行を止める
+            socket.emit('relay', {
+                type: 'video_time_update',
+                currentTime: v.currentTime,
+                duration: v.duration,
+                isPlaying: false,
+                playbackRate: v.playbackRate
+            });
+        });
+        v.addEventListener('playing', sendVideoTime); // 再開時に正常なステータスを送信
+
         console.log('[🎬 Mouse Server Bridge] video イベントリスナー登録完了');
     }
 

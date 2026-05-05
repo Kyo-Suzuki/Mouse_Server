@@ -4,11 +4,11 @@
     window.MODULE_REGISTRY.push({
         name: "f_keys",
         order: 10, // 表示順序
-        height: "220px",
+        height: "270px",
         style: {
             display: "grid",
             gridTemplateColumns: "repeat(60, 1fr)",
-            gridTemplateRows: "repeat(4, 45px)",
+            gridTemplateRows: "repeat(5, 45px)",
             gap: "5px",
             padding: "10px"
         },
@@ -49,6 +49,12 @@
 
             buttons.push(api.createButton("PgUp", () => api.socket.emit('key', { key: 'pageup' }), { gridColumn: "51 / span 10", gridRow: "3", bg: "#2c3e50", fontSize: "13px" }));
             buttons.push(api.createButton("PgDn", () => api.socket.emit('key', { key: 'pagedown' }), { gridColumn: "51 / span 10", gridRow: "4", bg: "#2c3e50", fontSize: "13px" }));
+
+            // --- 5段目: 修飾キー (ホールド可能) ---
+            buttons.push(api.createButton("Shift", null, { gridColumn: "1 / span 14", gridRow: "5", bg: "#555", fontSize: "14px", isToggle: true, onToggleOn: () => api.socket.emit('key_down', {key:'shift'}), onToggleOff: () => api.socket.emit('key_up', {key:'shift'}) }));
+            buttons.push(api.createButton("Ctrl", null, { gridColumn: "16 / span 14", gridRow: "5", bg: "#555", fontSize: "14px", isToggle: true, onToggleOn: () => api.socket.emit('key_down', {key:'ctrl'}), onToggleOff: () => api.socket.emit('key_up', {key:'ctrl'}) }));
+            buttons.push(api.createButton("Alt", null, { gridColumn: "31 / span 14", gridRow: "5", bg: "#555", fontSize: "14px", isToggle: true, onToggleOn: () => api.socket.emit('key_down', {key:'alt'}), onToggleOff: () => api.socket.emit('key_up', {key:'alt'}) }));
+            buttons.push(api.createButton("Win", null, { gridColumn: "46 / span 15", gridRow: "5", bg: "#555", fontSize: "14px", isToggle: true, onToggleOn: () => api.socket.emit('key_down', {key:'win'}), onToggleOff: () => api.socket.emit('key_up', {key:'win'}) }));
 
             return buttons;
         }

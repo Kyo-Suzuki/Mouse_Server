@@ -19,6 +19,8 @@
             --accent-color: #007aff;
             --text-color: #ffffff;
             --border-color: #333;
+            --server-connected-color: #0f0;    /* サーバー接続時の色 */
+            --relay-connected-color: #00ffff;  /* リレー接続時の色（後から自由に変更可能です） */
         }
 
         * {
@@ -316,8 +318,13 @@
         }
 
         .status.connected {
-            background-color: #0f0;
-            box-shadow: 0 0 5px #0f0;
+            background-color: var(--server-connected-color);
+            box-shadow: 0 0 5px var(--server-connected-color);
+        }
+
+        .status.relay-connected {
+            background-color: var(--relay-connected-color) !important;
+            box-shadow: 0 0 8px var(--relay-connected-color) !important;
         }
 
         /* --- オフライン・オーバーレイ表示 --- */

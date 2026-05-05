@@ -95,7 +95,10 @@ socket.on('server_status', (data) => {
     }
     if (data.video_relay_connected !== undefined) {
         isVideoRelayConnected = data.video_relay_connected;
-        if (!isVideoRelayConnected) {
+        if (isVideoRelayConnected) {
+            statusInd.classList.add('relay-connected');
+        } else {
+            statusInd.classList.remove('relay-connected');
             // リレーが切断された時はタイマー停止してTRACKPADに戻す
             clearInterval(videoTimeInterval);
             videoTimeInterval = null;

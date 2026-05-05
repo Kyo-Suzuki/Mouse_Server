@@ -234,6 +234,33 @@ function setupButton(btn, onClick, options = {}) {
     let repeatInterval = null;
     let startX = 0, startY = 0;
 
+    // --- トグル（ホールド）キー用の専用処理 ---
+    if (options.isToggle) {
+        let isToggled = false;
+        btn.addEventListener('touchstart', (e) => {
+            touchStarted = true;
+            btn.style.transform = `scale(${ENGINE_CONFIG.ACTIVE_SCALE})`;
+        });
+        btn.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            if (!touchStarted) return;
+            isToggled = !isToggled;
+            btn.style.transform = '';
+            if (isToggled) {
+                btn.style.filter = `brightness(1.8)`;
+                btn.style.boxShadow = `inset 0 0 10px rgba(0,0,0,0.5), 0 0 5px rgba(255,255,255,0.5)`;
+                if (options.onToggleOn) options.onToggleOn();
+            } else {
+                btn.style.filter = '';
+                btn.style.boxShadow = '';
+                if (options.onToggleOff) options.onToggleOff();
+            }
+            touchStarted = false;
+        });
+        btn.addEventListener('touchcancel', () => { touchStarted = false; btn.style.transform = ''; });
+        return;
+    }
+
     const stopAction = () => {
         clearTimeout(repeatTimer);
         clearInterval(repeatInterval);
@@ -313,7 +340,7 @@ function createButton(label, onClick, options = {}) {
     btn.innerHTML = label;
 
     // スタイルとオプションを分離
-    const { bg, disableLongPress, ...style } = options;
+    const { bg, disableLongPress, isToggle, onToggleOn, onToggleOff, ...style } = options;
 
     if (bg) {
         btn.style.backgroundColor = bg;
@@ -322,7 +349,7 @@ function createButton(label, onClick, options = {}) {
     // 全スタイル適用 (gridRow, gridColumn, fontSize等)
     Object.assign(btn.style, style);
 
-    setupButton(btn, onClick, { disableLongPress });
+    setupButton(btn, onClick, { disableLongPress, isToggle, onToggleOn, onToggleOff });
     return btn;
 }
 

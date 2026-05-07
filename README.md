@@ -237,11 +237,11 @@ Key Assign タブは、`modules/*.js` を解析して、ボタンと送信内容
 
 #### 接続状態の色
 
+変数 `COLOR_THEME` にて定義
 - グレー: 未接続またはオフライン
 - 緑: controller のみ接続
-- マゼンタ: controller に加えて relay または monitor が有効
-
-tray icon 側では、controller がいない状態でも video 連携だけ有効ならシアン系の状態を使う。
+- 青: relay または monitor のみ接続
+- 赤: controller に加えて relay または monitor が有効
 
 #### 修飾キーのホールド
 - `f_keys.js` の 5 段目には `Shift` `Ctrl` `Alt` `Win` がある

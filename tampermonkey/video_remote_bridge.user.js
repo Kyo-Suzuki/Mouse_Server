@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mouse Server [Browser Bridge]
 // @namespace    http://tampermonkey.net/
-// @version      0.18.12
+// @version      1.0.0
 // @description  Mouse ServerのリモコンからブラウザをJS操作で制御する汎用ブリッジスクリプト
 // @author       Mouse Server
 // @match        *://*.youtube.com/*

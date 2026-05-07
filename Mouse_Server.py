@@ -244,12 +244,10 @@ SCROLL_CLAMP_MAX = 60
 # カラーテーマ設定（サーバー・iPhone共通）
 COLOR_THEME = {
     'none': '#666666',       # 待機中 / オフライン
-    'connected': '#00ff00', # 接続中（緑）
-    'relay': '#00ffff',      # ビデオ連携中（シアン）
-    'mixed': '#ff00ff',      # 混合：自分 ＋ ビデオ連携（マゼンタ）
+    'connected': '#33cc33', # 接続中（緑）
+    'relay': '#0099ff',      # ビデオ連携中（青）
+    'mixed': '#ff0099',      # 混合：自分 ＋ ビデオ連携（赤）
 }
-
-
 
 def is_admin():
     try:

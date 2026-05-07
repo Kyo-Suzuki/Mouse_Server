@@ -48,6 +48,15 @@ socket.on('connect', () => {
 socket.on('disconnect', () => {
     statusInd.classList.remove('connected', 'state-connected', 'state-relay', 'state-monitor', 'state-mixed');
     offlineOverlay.classList.remove('hidden');
+
+    if (Array.isArray(window.HOLD_KEY_RESETS)) {
+        window.HOLD_KEY_RESETS.forEach(reset => {
+            try {
+                reset();
+            } catch (_) {
+            }
+        });
+    }
     
     // サーバーと切断されたら、推測タイマーも止める
     if (videoTimeInterval) {

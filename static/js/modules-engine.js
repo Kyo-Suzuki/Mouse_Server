@@ -35,6 +35,7 @@ if (!wrapper) {
 
 window.MODULE_REGISTRY = window.MODULE_REGISTRY || [];
 let isModulesLoading = false;
+window.HOLD_KEY_RESETS = window.HOLD_KEY_RESETS || [];
 
 // --- エンジン設定パラメータ ---
 const ENGINE_CONFIG = {
@@ -253,6 +254,15 @@ function setupButton(btn, onClick, options = {}) {
             btn.style.transform = '';
             applyHoldKeyStyle();
         };
+
+        const forceUnlock = () => {
+            isLocked = false;
+            touchStarted = false;
+            btn.style.transform = '';
+            applyHoldKeyStyle();
+        };
+
+        window.HOLD_KEY_RESETS.push(forceUnlock);
 
         btn.addEventListener('touchstart', (e) => {
             touchStarted = true;

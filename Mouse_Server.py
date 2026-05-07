@@ -1009,7 +1009,7 @@ class MainWindow(QMainWindow):
         is_frozen = getattr(sys, 'frozen', False)
         self.chk_autostart.setEnabled(is_frozen)
         if is_frozen:
-            self.chk_autostart.setChecked(is_task_registered())
+            self.chk_autostart.setChecked(bool(is_task_registered()))
             self.chk_autostart.setToolTip("タスクスケジューラにログオン時の自動起動タスクを登録・解除します")
         else:
             self.chk_autostart.setToolTip("この機能はEXEビルド版でのみ使用できます")

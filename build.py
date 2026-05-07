@@ -96,7 +96,7 @@ def build():
         # static フォルダから modules を除いて個別に内蔵
         "--add-data=static/js;static/js",
         "--add-data=static/manifest.json;static",
-        "--add-data=static/icon.png;static",
+        "--add-data=static/iOS_icon.png;static",
         "--add-data=icon/app_icon.ico;icon",
         "--add-data=version.json;.",
         f"--version-file={version_file}",

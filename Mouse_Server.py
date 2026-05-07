@@ -39,7 +39,7 @@ def get_app_icon():
     icon_candidates = [
         os.path.join(os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else __file__), 'icon', 'app_icon.ico'),
         resource_path(os.path.join('icon', 'app_icon.ico')),
-        resource_path(os.path.join('static', 'icon.png')),
+        resource_path(os.path.join('static', 'iOS_icon.png')),
     ]
     for icon_path in icon_candidates:
         if os.path.exists(icon_path):

@@ -1,6 +1,6 @@
 {
     "name": "Mouse Server",
-    "short_name": "Mouse App",
+    "short_name": "Mouse Server",
     "start_url": "/",
     "display": "standalone",
     "background_color": "#121212",
@@ -8,9 +8,10 @@
     "description": "Mouse Server PWA Remote Control",
     "icons": [
         {
-            "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23121212'/%3E%3Ccircle cx='50' cy='50' r='30' fill='%23007aff'/%3E%3C/svg%3E",
-            "sizes": "192x192",
-            "type": "image/svg+xml"
+            "src": "/static/iOS_icon.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
         }
     ]
 }

@@ -294,7 +294,7 @@ Mouse_Server/
 ├─ key.pem
 ├─ modules/
 ├─ static/
-│  ├─ icon.png
+│  ├─ iOS_icon.png
 │  ├─ manifest.json
 │  └─ js/
 ├─ templates/

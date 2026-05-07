@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QTextEdit, QVBoxLayout
                              QPushButton, QLineEdit, QFrame, QScrollArea, QSizePolicy,
                              QTabWidget, QCheckBox, QSplitter, QTextBrowser)
 from PySide6.QtCore import Qt, Signal, QObject, Slot, QTimer
-from PySide6.QtGui import QIcon, QAction, QPixmap, QColor, QFont, QClipboard, QIntValidator, QTextCursor
+from PySide6.QtGui import QIcon, QAction, QPixmap, QColor, QFont, QClipboard, QIntValidator, QTextCursor, QPainter, QImage
 
 def resource_path(relative_path):
     if hasattr(sys, '_MEIPASS'):
@@ -45,6 +45,16 @@ def get_app_icon():
         if os.path.exists(icon_path):
             return QIcon(icon_path)
     return QIcon()
+
+def get_tray_mask_path():
+    mask_candidates = [
+        os.path.join(os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else __file__), 'icon', 'task_key.png'),
+        resource_path(os.path.join('icon', 'task_key.png')),
+    ]
+    for mask_path in mask_candidates:
+        if os.path.exists(mask_path):
+            return mask_path
+    return None
 
 # 実行ファイルと同じディレクトリの config.json を指す
 CONFIG_FILE = os.path.join(os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else __file__), 'config.json')
@@ -1444,9 +1454,40 @@ class MainWindow(QMainWindow):
 
     def update_tray_icon(self, state):
         color_code = COLOR_THEME.get(state, COLOR_THEME['none'])
-        pixmap = QPixmap(32, 32)
-        pixmap.fill(QColor(color_code))
-        self.tray_icon.setIcon(QIcon(pixmap))
+        mask_path = get_tray_mask_path()
+        if not mask_path:
+            pixmap = QPixmap(32, 32)
+            pixmap.fill(QColor(color_code))
+            self.tray_icon.setIcon(QIcon(pixmap))
+            return
+
+        mask_image = QImage(mask_path)
+        if mask_image.isNull():
+            pixmap = QPixmap(32, 32)
+            pixmap.fill(QColor(color_code))
+            self.tray_icon.setIcon(QIcon(pixmap))
+            return
+
+        mask_image = mask_image.scaled(32, 32, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        alpha_image = QImage(mask_image.size(), QImage.Format_ARGB32)
+        alpha_image.fill(Qt.transparent)
+        for y in range(mask_image.height()):
+            for x in range(mask_image.width()):
+                pixel = mask_image.pixelColor(x, y)
+                # 白いほど不透明、黒いほど透明として扱う
+                alpha = max(pixel.red(), pixel.green(), pixel.blue())
+                alpha_image.setPixelColor(x, y, QColor(255, 255, 255, alpha))
+
+        result = QPixmap(mask_image.size())
+        result.fill(Qt.transparent)
+
+        painter = QPainter(result)
+        painter.fillRect(result.rect(), QColor(color_code))
+        painter.setCompositionMode(QPainter.CompositionMode_DestinationIn)
+        painter.drawImage(0, 0, alpha_image)
+        painter.end()
+
+        self.tray_icon.setIcon(QIcon(result))
 
     def update_monitor_info(self, count):
         self.card_monitors.value_label.setText(str(count))

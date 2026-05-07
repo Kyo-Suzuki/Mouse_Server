@@ -307,6 +307,7 @@ class ServerManager(QObject):
         self.server_thread = None
         self.is_running = False
         self.connected_ips = {} # {sid: ip}
+        self.held_keys_by_sid = {}
         self.client_count_changed = None
         self.request_monitor_refresh = None
         self.port = 5000
@@ -348,6 +349,14 @@ class ServerManager(QObject):
         def serve_static(path): return send_from_directory('static', path)
 
     def setup_socket_events(self):
+        def release_held_keys_for_sid(sid):
+            held_keys = self.held_keys_by_sid.pop(sid, set())
+            for key in held_keys:
+                try:
+                    pyautogui.keyUp(key)
+                except Exception:
+                    pass
+
         @self.socketio.on('connect')
         def handle_connect():
             ip = request.remote_addr
@@ -365,6 +374,7 @@ class ServerManager(QObject):
                 'info': info,
                 'time': time.strftime('%H:%M:%S')
             }
+            self.held_keys_by_sid.setdefault(request.sid, set())
             self.log_msg.emit(f"接続: {ip} [{info}]")
             self.update_ui_clients()
             # relay接続時はビデオリレー状態が変わるので全員に通知、それ以外は自分だけに送る
@@ -379,6 +389,7 @@ class ServerManager(QObject):
 
         @self.socketio.on('disconnect')
         def handle_disconnect():
+            release_held_keys_for_sid(request.sid)
             client_data = self.connected_ips.pop(request.sid, None)
             if isinstance(client_data, dict):
                 self.log_msg.emit(f"切断: {client_data['ip']} [{client_data['info']}]")
@@ -486,14 +497,18 @@ class ServerManager(QObject):
         def handle_key_down(data):
             try:
                 key = data.get('key', '')
-                if key: pyautogui.keyDown(key)
+                if key:
+                    pyautogui.keyDown(key)
+                    self.held_keys_by_sid.setdefault(request.sid, set()).add(key)
             except: pass
 
         @self.socketio.on('key_up')
         def handle_key_up(data):
             try:
                 key = data.get('key', '')
-                if key: pyautogui.keyUp(key)
+                if key:
+                    pyautogui.keyUp(key)
+                    self.held_keys_by_sid.setdefault(request.sid, set()).discard(key)
             except: pass
 
         @self.socketio.on('relay')
@@ -1176,17 +1191,22 @@ class MainWindow(QMainWindow):
                 html += f'<div class="module-header">● {mod["name"]}</div>'
                 html += f'<table class="button-table" width="100%">'
                 
-                pattern = r'createButton\(\s*["\'](.*?)["\']\s*,\s*\(\)\s*=>\s*api\.socket\.emit\(\s*["\'](.*?)["\']\s*,\s*(.*?)\)\s*,\s*(.*?)\s*\)'
+                pattern = r'createButton\(\s*(.*?)\s*,\s*(null|\(\)\s*=>\s*api\.socket\.emit\(\s*["\'](.*?)["\']\s*,\s*(.*?)\))\s*,\s*(.*?)\s*\)'
                 for i, match in enumerate(re.finditer(pattern, mod['content'], re.DOTALL)):
-                    label = match.group(1)
-                    options_raw = match.group(4)
+                    label_expr = match.group(1).strip()
+                    options_raw = match.group(5)
                     is_lp_disabled = 'disableLongPress: true' in options_raw or 'disable: true' in options_raw
-                    
-                    display_label = label if '<svg' not in label else "[ICON]"
+
+                    if label_expr.startswith(("'", '"')) and label_expr.endswith(("'", '"')):
+                        label = label_expr[1:-1]
+                    else:
+                        label = label_expr
+
+                    display_label = label if '<svg' not in label and not label.startswith("icon.") else "[ICON]"
                     if is_lp_disabled:
                         display_label = f"<u>{display_label}</u>"
-                    emit_type = match.group(2)
-                    raw_data = match.group(3).strip()
+                    emit_type = match.group(3) or ""
+                    raw_data = (match.group(4) or "").strip()
                     
                     params = []
                     kv_pairs = re.findall(r'(\w+)\s*:\s*(["\'].*?["\']|\d+|true|false)', raw_data)
@@ -1195,6 +1215,11 @@ class MainWindow(QMainWindow):
                         v = v.strip("'").strip('"')
                         if k in ["action", "key"]: action_val = v
                         elif k not in ["type", "_type"]: params.append(f'<span class="param">{k}:{v}</span>')
+
+                    hold_key_match = re.search(r'holdKey\s*:\s*["\'](.*?)["\']', options_raw)
+                    if hold_key_match:
+                        emit_type = "hold_key"
+                        action_val = hold_key_match.group(1)
 
                     param_str = f" [{', '.join(params)}]" if params else ""
 
@@ -1215,6 +1240,8 @@ class MainWindow(QMainWindow):
                             cmd_prefix = '<span class="command-tag">command: </span>' if is_relay else ""
                             smart_parts.append(f'<span class="app-name">{app}</span> {cmd_prefix}{c_act}{c_param_str}')
                         action_html = "<br>".join(smart_parts)
+                    elif emit_type == "hold_key":
+                        action_html = f'<span class="command-tag">hold: </span>{action_val}'
                     else:
                         is_relay = emit_type == 'relay'
                         cmd_prefix = '<span class="command-tag">command: </span>' if is_relay else ""

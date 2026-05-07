@@ -71,7 +71,7 @@
             buttons.push(api.createButton("ENTER", () => api.socket.emit('key', { key: 'enter' }), {
                 gridColumn: "41 / span 20",
                 gridRow: "3 / span 2",
-                bg: "#28a745",
+                bg: "#dba100ff",
                 fontSize: "20px",
                 fontWeight: "bold",
                 borderRadius: "25px",

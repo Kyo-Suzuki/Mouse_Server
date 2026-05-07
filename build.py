@@ -98,6 +98,8 @@ def build():
         "--add-data=static/manifest.json;static",
         "--add-data=static/iOS_icon.png;static",
         "--add-data=icon/app_icon.ico;icon",
+        "--add-data=icon/task_key.png;icon",
+        "--add-data=icon/task_line.png;icon",
         "--add-data=version.json;.",
         f"--version-file={version_file}",
     ]

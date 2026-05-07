@@ -56,6 +56,16 @@ def get_tray_mask_path():
             return mask_path
     return None
 
+def get_tray_line_path():
+    line_candidates = [
+        os.path.join(os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else __file__), 'icon', 'task_line.png'),
+        resource_path(os.path.join('icon', 'task_line.png')),
+    ]
+    for line_path in line_candidates:
+        if os.path.exists(line_path):
+            return line_path
+    return None
+
 # 実行ファイルと同じディレクトリの config.json を指す
 CONFIG_FILE = os.path.join(os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else __file__), 'config.json')
 
@@ -1455,6 +1465,7 @@ class MainWindow(QMainWindow):
     def update_tray_icon(self, state):
         color_code = COLOR_THEME.get(state, COLOR_THEME['none'])
         mask_path = get_tray_mask_path()
+        line_path = get_tray_line_path()
         if not mask_path:
             pixmap = QPixmap(32, 32)
             pixmap.fill(QColor(color_code))
@@ -1485,6 +1496,15 @@ class MainWindow(QMainWindow):
         painter.fillRect(result.rect(), QColor(color_code))
         painter.setCompositionMode(QPainter.CompositionMode_DestinationIn)
         painter.drawImage(0, 0, alpha_image)
+
+        if line_path:
+            line_image = QImage(line_path)
+            if not line_image.isNull():
+                line_image = line_image.scaled(result.width(), result.height(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                x = (result.width() - line_image.width()) // 2
+                y = (result.height() - line_image.height()) // 2
+                painter.setCompositionMode(QPainter.CompositionMode_SourceOver)
+                painter.drawImage(x, y, line_image)
         painter.end()
 
         self.tray_icon.setIcon(QIcon(result))

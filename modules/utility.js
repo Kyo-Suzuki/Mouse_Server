@@ -40,12 +40,19 @@
             buttons.push(api.createButton("進む ▶", () => api.socket.emit('key', { key: 'alt+right' }), {
                 gridColumn: "26 / span 15", gridRow: "1", bg: "#2c3e50"
             }));
-            // 2-3段目: 開く / 閉じる (縦2段ぶち抜き)
+            // 2段目: 開く / 閉じる
             buttons.push(api.createButton("開く", () => api.socket.emit('key', { key: 'ctrl+t' }), {
-                gridColumn: "11 / span 15", gridRow: "2 / span 2", bg: "#007aff", disableLongPress: true
+                gridColumn: "11 / span 15", gridRow: "2", bg: "#007aff", disableLongPress: true
             }));
             buttons.push(api.createButton("閉じる", () => api.socket.emit('key', { key: 'ctrl+w' }), {
-                gridColumn: "26 / span 15", gridRow: "2 / span 2", bg: "#ff3b30", disableLongPress: true
+                gridColumn: "26 / span 15", gridRow: "2", bg: "#ff3b30", disableLongPress: true
+            }));
+            // 3段目: コピー / ペースト
+            buttons.push(api.createButton("コピー", () => api.socket.emit('key', { key: 'ctrl+c' }), {
+                gridColumn: "11 / span 15", gridRow: "3", bg: "#444", disableLongPress: true
+            }));
+            buttons.push(api.createButton("ペースト", () => api.socket.emit('key', { key: 'ctrl+v' }), {
+                gridColumn: "26 / span 15", gridRow: "3", bg: "#444", disableLongPress: true
             }));
             // 4段目: SPACE
             buttons.push(api.createButton("SPACE", () => api.socket.emit('key', { key: 'space' }), {

@@ -6,6 +6,7 @@ import sys
 # アプリの設定
 APP_NAME = "MouseServer"
 MAIN_SCRIPT = "Mouse_Server.py"
+APP_ICON = os.path.join("icon", "app_icon.ico")
 
 def generate_version_info():
     """version.jsonを読み込んでbuild/version_info.txtを動的に生成する"""
@@ -96,9 +97,13 @@ def build():
         "--add-data=static/js;static/js",
         "--add-data=static/manifest.json;static",
         "--add-data=static/icon.png;static",
+        "--add-data=icon/app_icon.ico;icon",
         "--add-data=version.json;.",
         f"--version-file={version_file}",
     ]
+
+    if os.path.exists(APP_ICON):
+        opts.append(f"--icon={APP_ICON}")
 
     # ビルド実行
     PyInstaller.__main__.run(opts)

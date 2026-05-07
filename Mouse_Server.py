@@ -35,6 +35,17 @@ def resource_path(relative_path):
         return os.path.join(sys._MEIPASS, relative_path)
     return os.path.join(os.path.abspath("."), relative_path)
 
+def get_app_icon():
+    icon_candidates = [
+        os.path.join(os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else __file__), 'icon', 'app_icon.ico'),
+        resource_path(os.path.join('icon', 'app_icon.ico')),
+        resource_path(os.path.join('static', 'icon.png')),
+    ]
+    for icon_path in icon_candidates:
+        if os.path.exists(icon_path):
+            return QIcon(icon_path)
+    return QIcon()
+
 # 実行ファイルと同じディレクトリの config.json を指す
 CONFIG_FILE = os.path.join(os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else __file__), 'config.json')
 
@@ -776,6 +787,7 @@ class MainWindow(QMainWindow):
                     register_startup_task(log_callback=lambda msg: self.server.log_msg.emit(msg))
 
         self.setWindowTitle("Mouse Server")
+        self.setWindowIcon(get_app_icon())
         self.setMinimumSize(450, 650)
         self.setup_ui()
         self.setup_tray()
@@ -1476,6 +1488,7 @@ class MainWindow(QMainWindow):
 
 if __name__ == '__main__':
     qt_app = QApplication(sys.argv)
+    qt_app.setWindowIcon(get_app_icon())
     qt_app.setQuitOnLastWindowClosed(False)
     window = MainWindow()
     # 起動時にはウィンドウを表示せず常駐させる

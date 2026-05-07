@@ -49,10 +49,10 @@
             }));
             // 3段目: コピー / ペースト
             buttons.push(api.createButton("コピー", () => api.socket.emit('key', { key: 'ctrl+c' }), {
-                gridColumn: "11 / span 15", gridRow: "3", bg: "#444", disableLongPress: true
+                gridColumn: "11 / span 15", gridRow: "3", bg: "#2c3e50", disableLongPress: true
             }));
             buttons.push(api.createButton("ペースト", () => api.socket.emit('key', { key: 'ctrl+v' }), {
-                gridColumn: "26 / span 15", gridRow: "3", bg: "#444", disableLongPress: true
+                gridColumn: "26 / span 15", gridRow: "3", bg: "#2c3e50", disableLongPress: true
             }));
             // 4段目: SPACE
             buttons.push(api.createButton("SPACE", () => api.socket.emit('key', { key: 'space' }), {

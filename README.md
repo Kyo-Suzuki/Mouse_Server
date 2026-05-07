@@ -35,6 +35,11 @@ Mouse Server は、Windows PC 上で HTTPS + Socket.IO サーバーを起動し�
 - 動画再生用リモコン
 - モニター切替リモコン
 
+現行実装では、動画操作を次の 2 系統で扱う。
+
+- `relay`: Tampermonkey 経由でブラウザ上の `<video>` を遠隔操作する系統
+- `monitor`: Windows 上のローカル再生アプリを監視し、再生位置を PWA へ返す系統
+
 ### 1.2 基本構造
 
 ```text
@@ -62,6 +67,12 @@ Windows PC
 Tampermonkey relay
   └─ ブラウザ上のサイト機能を中継
 ```
+
+補足:
+
+- PWA は controller として常時接続する
+- Tampermonkey スクリプトは relay として接続する
+- `Mouse_Server.py` はアクティブアプリ名を監視し、monitor 対象アプリならローカル再生位置も配信する
 
 ### 1.3 拡張の基本方針
 
@@ -149,6 +160,7 @@ Dashboard は日常運用の中心画面である。
 - 今つながっている controller / relay の確認
 - タスクスケジューラへの自動起動登録と解除
 - アプリケーション完全終了ボタン
+- tray icon の色変化と接続状態の照合
 
 #### Tips: 自動起動チェックボックスの挙動
 
@@ -159,6 +171,7 @@ Dashboard は日常運用の中心画面である。
 - 登録や解除に失敗した場合はチェック状態を元に戻し、理由は Log タブへ出力する
 - EXE 版以外の開発実行時は使用できず、チェックボックスはグレーアウトされる
 - この登録は管理者権限での実行を前提とし、権限が足りない場合は `schtasks` が失敗する
+- EXE の配置場所が変わった場合は、起動時に既存タスクの登録先パスを確認し、必要なら自動で再登録する
 ### 3.2 Log タブ
 
 Log タブは運用ログを確認する画面である。
@@ -170,12 +183,14 @@ Log タブは運用ログを確認する画面である。
 - クライアント切断
 - モニター数変更
 - URL コピー
+- `[relay]` / `[monitor]` を含む動画連携ログ
 
 #### 用途
 
 - つながらない原因の切り分け
 - relay が接続しているかの確認
 - サーバー起動有無の確認
+- monitor 対象アプリが切り替わった時刻の確認
 
 ### 3.3 App タブ
 
@@ -186,6 +201,7 @@ App タブは、現在前面にあるアプリ名と、アプリ切替ログを�
 - `smart_key` で参照する EXE 名の確認
 - アクティブアプリ分岐設定の確認
 - どの EXE 名で判定すべきかの調査
+- monitor 対象アプリに入った直後の同期動作の確認
 
 ### 3.4 Key Assign タブ
 
@@ -196,6 +212,12 @@ Key Assign タブは、`modules/*.js` を解析して、ボタンと送信内容
 - モジュール追加後の確認
 - 送信内容の目視確認
 - 将来の保守時に「このボタンが何を送るか」を把握する
+
+補足:
+
+- `relay` 系の行は `command:` 付きで表示される
+- 長押し連打を無効化したボタンはラベルが下線付きで表示される
+- `smart_key` はアプリ別の分岐内容が改行付きで展開表示される
 
 ### 3.5 PWA 操作仕様
 
@@ -222,6 +244,31 @@ Key Assign タブは、`modules/*.js` を解析して、ボタンと送信内容
 - `テレビモード`
   - `DisplaySwitch.exe /external`
 
+#### ビデオダッシュボード表示
+
+- relay または monitor が有効な間は、トラックパッド中央ラベルが `TRACKPAD` から再生時間表示へ切り替わる
+- `video_time_update` を受けたあとは、再生中なら 100ms ごとに時刻表示を補間更新する
+- 音量変更時は `音量: xx%`、速度変更時は `速度: x.x` を約 1 秒間オーバーレイ表示する
+- relay / monitor が外れると、表示は `TRACKPAD` に戻る
+
+制約:
+
+- relay はブラウザ側から時刻、音量、再生速度を返せる
+- monitor は常時ポーリングではなく、接続直後と対応キー操作直後にだけ時刻更新を送る
+- そのため monitor の時刻表示は、relay よりも更新契機が少ない
+- monitor 側の音量表示や再生速度表示は、現行方式では技術的に取得していないため非対応である
+
+#### 接続状態の色
+
+- グレー: 未接続またはオフライン
+- 緑: controller のみ接続
+- マゼンタ: controller に加えて relay または monitor が有効
+
+tray icon 側では、controller がいない状態でも video 連携だけ有効ならシアン系の状態を使う。
+
+#### 修飾キーのホールド
+- `f_keys.js` の 5 段目には `Shift` `Ctrl` `Alt` `Win` がある
+- これらは `holdKey` オプション付きで実装されており、1 回タップで押下、もう 1 回で解除する
 ---
 
 ## 4. システム構成と主要ファイル
@@ -285,11 +332,43 @@ Mouse_Server/
 
 1. `config.json` 読み込み
 2. GUI 初期化
-3. 自動起動タスクの登録状態を確認し、チェックボックス表示へ反映
-4. モニター監視スレッド起動
-5. サーバー自動起動
-6. `https://<hostname>.local:<port>` で待受開始
-7. PWA アクセス受付
+3. EXE 実行時は Windows Firewall ルールを確認し、必要なら現在パスで再登録
+4. 自動起動タスクの登録状態を確認し、チェックボックス表示へ反映
+5. 既存の自動起動タスクが旧パスを指していれば再登録
+6. モニター監視スレッド起動
+7. サーバー自動起動
+8. `https://<hostname>.local:<port>` で待受開始
+9. PWA アクセス受付
+
+### 4.4 現在の動画連携構成
+
+現行コードの動画連携は、次の責務分担で動いている。
+
+- `modules/video.js`
+  - PWA 上の動画操作ボタン群
+  - `smart_key` を使い、ローカルプレイヤーと relay 向け命令を切り替える
+- `tampermonkey/video_remote_bridge.user.js`
+  - 対象サイト上の `<video>` を直接操作する
+  - 再生位置、再生中フラグ、速度、音量を relay で返す
+- `Mouse_Server.py`
+  - relay の中継
+  - monitor 対象アプリの監視
+  - PWA へ `server_status` と `relay` を再配信する
+
+補足:
+
+- relay はブラウザ上の動画要素から都度状態を返せる
+- monitor は接続直後とキー操作直後に再生位置を取り直して返す方式で、常時の状態配信はしない
+- monitor では現行実装上、音量と再生速度は返していない
+
+### 4.5 monitor 対象判定の考え方
+
+ローカルアプリ監視は、`Mouse_Server.py` 内の `VIDEO_MONITOR_REGISTRY` を基点にしている。
+
+- キー: プロセス名のキーワード
+- 値: そのアプリ向けの取得関数
+
+現行では `potplayer` が登録済みである。新しいローカルプレイヤーを増やす場合は、同じ形式で関数を追加し、レジストリへ追記する。
 
 ---
 
@@ -320,6 +399,8 @@ Mouse_Server/
 | `scroll` | ホイール操作 |
 | `text` | 文字列貼り付け |
 | `key` | 単体キーまたはショートカット |
+| `key_down` | ホールド系キー押下 |
+| `key_up` | ホールド系キー解放 |
 | `smart_key` | アクティブアプリ別分岐付き送信 |
 | `relay` | relay broadcast 用データ送信 |
 | `server_exec` | サーバー側命令実行 |
@@ -331,6 +412,30 @@ Mouse_Server/
 | `server_status` | サーバー状態通知 |
 | `relay` | relay broadcast |
 | `request_video_status` | relay へ状態再送要求 |
+
+### 5.3 `server_status` の主な内容
+
+`server_status` には、単なる接続数以外に現在の UI 状態判定に使う値も含まれる。
+
+| キー | 内容 |
+| --- | --- |
+| `monitors` | 検出モニター台数 |
+| `clients` | 接続クライアント数 |
+| `version` | サーバーバージョン |
+| `video_relay_connected` | relay:video が接続中か |
+| `video_monitor_active` | monitor 対象アプリが有効か |
+| `theme` | 状態色定義 |
+
+### 5.4 relay で実際に流している代表データ
+
+現行実装で PWA が受け取る代表的な `relay` payload は次の通り。
+
+- `video_cmd`
+  - PWA から relay へ送る動画操作命令
+- `video_time_update`
+  - relay または monitor から返る再生位置、総時間、再生中フラグ、速度
+- `video_volume_update`
+  - relay から返る音量表示用データ
 
 ---
 
@@ -417,6 +522,7 @@ api.createButton("表示名", () => api.socket.emit('key', {
 | `fontWeight` | 太字 |
 | `borderRadius` | 角丸 |
 | `disableLongPress` | 長押しリピート無効化 |
+| `holdKey` | 修飾キーのトグル押下 |
 
 ### 6.7 ボタンから送る基本コマンド
 
@@ -479,8 +585,23 @@ api.socket.emit('smart_key', {
 - `_type: "key"` のときは `key` を送る
 - `_type: "relay"` のときは relay payload を送る
 
+### 6.9 `holdKey` の使い方
 
-### 6.9 モジュール追加手順
+修飾キーを「押しっぱなし / 解除」型で扱いたい場合は `holdKey` を使う。
+
+```javascript
+api.createButton("Ctrl", null, {
+    gridColumn: "1 / span 14",
+    gridRow: "5",
+    bg: "#555",
+    holdKey: "ctrl"
+});
+```
+
+この形式では通常の `onClick` は不要で、エンジン側が `key_down` / `key_up` を切り替えて送信する。
+
+
+### 6.10 モジュール追加手順
 
 1. `modules/xxx.js` を追加する
 2. `window.MODULE_REGISTRY.push({...})` を書く
@@ -490,7 +611,7 @@ api.socket.emit('smart_key', {
 6. サーバーを起動して PWA を再読み込みする
 7. GUI の `Key Assign` タブで送信内容を確認する
 
-### 6.10 モジュール再読み込みとバージョン更新
+### 6.11 モジュール再読み込みとバージョン更新
 
 PWA は Service Worker を持つため、フロント側変更が即時反映されないことがある。  
 特に modules の変更後は、`version.json` の `version` を更新しておくと、PWA 側でバージョン不一致が検出され、Service Worker 更新と再読み込みが走る。
@@ -530,10 +651,24 @@ PWA は Service Worker を持つため、フロント側変更が即時反映さ
 - `@match`
 - `@connect`
 - `MOUSE_SERVER_URL`
+- `FORCE_CONNECTION`
+- `GIVE_UP_TIMEOUT`
 
 PC 名、ポート、対象サイトが変わる場合は、ここを修正する。
 
-### 7.4 `CATEGORIES` の意味
+### 7.4 relay が接続を開始する条件
+
+現行スクリプトは、次の条件を満たしたときだけ relay 接続を作る。
+
+- `window.top` のメインウィンドウである
+- 対象ホストに一致する
+- `targets` のページ条件を満たす
+- `condition()` が真になる
+- ページにフォーカスがある、または全画面中である
+
+条件を外れた場合は relay 側から自発的に切断する。
+
+### 7.5 `CATEGORIES` の意味
 
 `CATEGORIES` は「どの条件で、このサイトカテゴリを有効化するか」を定義する領域である。  
 現行では動画用途が中心だが、概念としては video 固定ではない。
@@ -549,7 +684,7 @@ PC 名、ポート、対象サイトが変わる場合は、ここを修正す�
 | `actions.common` | 共通コマンド処理 |
 | `actions.overrides` | サイト固有上書き処理 |
 
-### 7.5 `CATEGORIES` の汎用例
+### 7.6 `CATEGORIES` の汎用例
 
 ```javascript
 {
@@ -578,7 +713,7 @@ PC 名、ポート、対象サイトが変わる場合は、ここを修正す�
 }
 ```
 
-### 7.6 新しいサイトを追加する手順
+### 7.7 新しいサイトを追加する手順
 
 1. Tampermonkey の `@match` に対象 URL を追加する
 2. `@connect` と `MOUSE_SERVER_URL` を現行環境に合わせる
@@ -588,7 +723,7 @@ PC 名、ポート、対象サイトが変わる場合は、ここを修正す�
 6. `actions.common` または `actions.overrides` にコマンド処理を書く
 7. 必要なら `modules/*.js` 側にボタンを追加する
 
-### 7.7 `condition` の考え方
+### 7.8 `condition` の考え方
 
 `condition` は「そのカテゴリを起動してよいか」を判定する条件である。  
 
@@ -598,7 +733,7 @@ PC 名、ポート、対象サイトが変わる場合は、ここを修正す�
 - 独自プレイヤーカテゴリなら `.player-root` があるか
 - スライド操作カテゴリなら `.slide-container` があるか
 
-### 7.8 新しい relay コマンドを追加する手順
+### 7.9 新しい relay コマンドを追加する手順
 
 relay コマンド追加は原則として 2 箇所で行う。
 
@@ -626,7 +761,7 @@ common: {
 }
 ```
 
-### 7.9 `smart_key` と relay の併用例
+### 7.10 `smart_key` と relay の併用例
 
 ローカルプレイヤーとブラウザ relay を両対応したい場合は `smart_key` を使う。
 
@@ -637,7 +772,7 @@ api.socket.emit('smart_key', {
 });
 ```
 
-### 7.10 relay から返す状態データ
+### 7.11 relay から返す状態データ
 
 #### 再生位置同期
 
@@ -663,6 +798,12 @@ socket.emit('relay', {
 #### 新しい UI 表示を増やす場合
 
 PWA 側の `socket.on('relay', ...)` に新しい `type` を処理する分岐を追加する。
+
+補足:
+
+- 接続直後は relay 側から 1 回現在時間を送る
+- サーバーが `request_video_status` を送った場合も、relay 側は現在時間を再送する
+- `<video>` の `play` `pause` `seeked` にもフックしているため、手元操作後も再同期される
 
 ---
 
@@ -715,6 +856,18 @@ api.socket.emit('server_exec', {
     action: 'open_app'
 });
 ```
+
+### 8.6 monitor 対象アプリを増やす場合
+
+ローカルプレイヤー監視を増やす場合は、`Mouse_Server.py` の次の流れで追加する。
+
+1. そのアプリ向けの取得関数を作る
+2. `VIDEO_MONITOR_REGISTRY` に `"<キーワード>": 関数名` を追加する
+3. 必要なら `modules/video.js` の `smart_key` 分岐へその EXE 名を追加する
+
+現行の連携では、アプリ切替直後やキー操作直後に 0.1 秒刻みで再生情報取得をリトライし、総時間が取れた時点で PWA へ返している。
+
+この monitor 連携は「現在位置と再生中かどうか」を返す用途に絞っており、音量表示や再生速度表示は技術的に対応していない。
 
 ---
 
@@ -927,6 +1080,7 @@ Get-NetFirewallRule -DisplayName "MouseServer" |
 - `static/js/modules-engine.js` の変更
 - `modules/*.js` の変更
 - relay 表示に関係するクライアント処理変更
+- Tampermonkey relay の表示や同期仕様変更
 
 これにより、PWA 側がサーバーのバージョン不一致を検出し、Service Worker 更新と再読み込みが走る。
 
@@ -1031,6 +1185,12 @@ dist/Mouse_Server/
 - `static/js/main.js`
 - 必要に応じて relay payload
 
+### 12.7 monitor 対応プレイヤーを増やしたい
+
+- `Mouse_Server.py` の `VIDEO_MONITOR_REGISTRY`
+- 対象取得関数
+- 必要に応じて `modules/video.js`
+
 ---
 
 ## 13. 確認手順
@@ -1043,6 +1203,7 @@ dist/Mouse_Server/
 4. 追加ボタンが表示されることを確認する
 5. GUI の `Key Assign` タブで送信内容を確認する
 6. 実際に押して想定イベントになることを確認する
+7. `holdKey` を使った場合は、押下と解除で見た目が切り替わることを確認する
 
 ### 13.2 Tampermonkey 変更時
 
@@ -1051,6 +1212,7 @@ dist/Mouse_Server/
 3. relay 接続されることを確認する
 4. ボタン押下で `relay` が届くことを確認する
 5. `video_time_update` と `video_volume_update` が返ることを確認する
+6. フォーカスを外したときに relay が切断されることを必要に応じて確認する
 
 ### 13.3 Server 変更時
 
@@ -1058,6 +1220,7 @@ dist/Mouse_Server/
 2. HTTPS で `/` が開くこと
 3. PWA から接続できること
 4. 追加 event が送受信できること
+5. monitor 追加時は対象アプリを前面にして `server_status` と時間同期が動くことを確認する
 
 ---
 

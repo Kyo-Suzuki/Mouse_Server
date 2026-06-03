@@ -415,6 +415,26 @@ class ServerManager(QObject):
                 is_relay, is_monitor = self.get_video_status()
                 if is_relay or is_monitor:
                     self.socketio.emit('request_video_status', {})
+                
+                # モニター対象アプリ（PotPlayerなど）がアクティブな場合、直接データを取得して再接続したクライアントに送信する
+                if is_monitor:
+                    def _send_initial_monitor_data(sid, app_name):
+                        # メディアが読み込まれていれば取得して送信（最大5回リトライ）
+                        for _ in range(5):
+                            monitor_data = get_monitor_data(app_name)
+                            if monitor_data:
+                                c, t, p = monitor_data
+                                if t > 0:
+                                    self.socketio.emit('relay', {
+                                        'type': 'video_time_update',
+                                        'currentTime': c / 1000.0,
+                                        'duration': t / 1000.0,
+                                        'isPlaying': p,
+                                        'playbackRate': 1.0
+                                    }, to=sid)
+                                    break
+                            time.sleep(0.1)
+                    threading.Thread(target=_send_initial_monitor_data, args=(request.sid, self.active_app), daemon=True).start()
 
         @self.socketio.on('disconnect')
         def handle_disconnect():
